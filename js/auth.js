@@ -129,7 +129,7 @@ async function handleSignUp() {
 // Helper to switch the modal back to the login form
 function resetAuthView() {
   document.getElementById('authSuccessContainer').style.display = 'none';
-  document.getElementById('authFormContainer').style.display = 'block';
+  document.getElementById('authFormView').style.display = 'block';
   document.getElementById('authError').style.display = 'none';
 }
 
@@ -162,11 +162,7 @@ async function handleLogout() {
     clearInterval(sessionClockInterval);
     sessionClockInterval = null;
     sessionStartTime = null;
-    document.getElementById('sessionBar').classList.remove('active');
-    document.getElementById('sessionClock').textContent = '00:00';
-    document.getElementById('sessionToggleBtn').textContent = '▶ Start Session';
-    document.getElementById('sessionToggleBtn').classList.remove('running');
-    document.getElementById('fabEndSession').style.display = 'none';
+    setSessionUI(false);
   }
 
   // 👉 6. Close the settings modal so the background app is clean

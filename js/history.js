@@ -85,72 +85,99 @@ function renderHistory() {
     combined.sort((a, b) => new Date(b.type === 'rest' ? b.date : b.data.date) - new Date(a.type === 'rest' ? a.date : a.data.date));
   }
 
-  // --- THE INTENTIONAL EMPTY STATE (Smart Version) ---
+  // --- EMPTY STATE ---
   if (!combined.length) {
     const isTotallyEmpty = workouts.length === 0;
     list.innerHTML = `
-      <div style="text-align: center; padding: 60px 20px; animation: fadeIn 0.5s ease;">
-        <div style="font-size: 3.5rem; margin-bottom: 16px; filter: grayscale(1) opacity(0.5);">🏋️</div>
-        <h3 style="font-family:'Outfit', sans-serif; font-weight:700; font-size: 1.8rem; color: var(--text); letter-spacing: 0.05em; margin-bottom: 8px;">The CtrlSet Awaits</h3>
-        <p style="font-size: 0.95rem; color: var(--muted); line-height: 1.5; max-width: 250px; margin: 0 auto;">
-          ${isTotallyEmpty 
-            ? 'You haven\'t logged any workouts yet. Hit "Start Session" to begin building your legacy.' 
-            : 'No activity matches your current filters or search.'}
-        </p>
-      </div>
-    `;
+      <div class="empty-state">
+        <div class="eico">0</div>
+        <h3>The CtrlSet awaits</h3>
+        <p>${isTotallyEmpty
+          ? 'No workouts logged yet. Pick a routine on the Log tab and hit Start to begin.'
+          : 'No activity matches your current filters or search.'}</p>
+      </div>`;
     return;
   }
 
-  // 3.5 Paginate — caps the number of simultaneously-rendered entries
-  // (each is a .glass-panel using backdrop-filter, which gets expensive
-  // and, at high counts on iOS Safari, can crash the tab if the full
-  // unfiltered history renders all at once).
+  // 3.5 Paginate — caps how many entries render at once.
   const totalPages = Math.max(1, Math.ceil(combined.length / HISTORY_PAGE_SIZE));
   if (historyCurrentPage > totalPages) historyCurrentPage = totalPages;
   if (historyCurrentPage < 1) historyCurrentPage = 1;
   const pageItems = combined.slice((historyCurrentPage - 1) * HISTORY_PAGE_SIZE, historyCurrentPage * HISTORY_PAGE_SIZE);
 
-  // 4. Render HTML
+  // Weekly totals (Monday-based) across every matching workout, not just this page
+  const itemDate = it => (it.type === 'rest' ? it.date : it.data.date);
+  const weekOf = dateStr => getWeekStartStr(new Date(dateStr + 'T00:00:00'));
+  const weekStats = {};
+  filteredWorkouts.forEach(it => {
+    const k = weekOf(it.data.date);
+    if (!weekStats[k]) weekStats[k] = { vol: 0, n: 0 };
+    weekStats[k].vol += workoutVolume(it.data);
+    weekStats[k].n++;
+  });
+
+  // Chronological workout number, for milestone badges
+  const chrono = [...workouts].sort((a, b) => a.date.localeCompare(b.date));
+  const numberById = {};
+  chrono.forEach((w, i) => { numberById[w.id] = i + 1; });
+  const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+  const isMilestone = n => n === 1 || n === 10 || n === 25 || (n >= 50 && n % 50 === 0);
+
+  const groupByWeek = sortOrder !== 'volume';
+  let lastWeekKey = null;
+
   const itemsHtml = pageItems.map(item => {
-    // ── RENDER REST DAY ──
+    let headerHtml = '';
+    if (groupByWeek) {
+      const wk = weekOf(itemDate(item));
+      if (wk !== lastWeekKey) {
+        lastWeekKey = wk;
+        const start = new Date(wk + 'T00:00:00');
+        const end = new Date(start); end.setDate(start.getDate() + 6);
+        const st = weekStats[wk];
+        headerHtml = `<div class="wk"><b>${formatDateRange(wk, getLocalDateString(end))}</b><span>${st ? `${Math.round(st.vol).toLocaleString()} kg · ${st.n} session${st.n === 1 ? '' : 's'}` : ''}</span></div>`;
+      }
+    }
+
+    // ── REST DAY ──
     if (item.type === 'rest') {
       const isActive = item.restType === 'active';
-      return `
-      <div class="rest-entry glass-panel${isActive ? ' active-rest' : ''}">
-        <div class="rest-entry-title">${isActive ? '🏃 Active Rest' : '🛋️ Complete Rest'}</div>
-        <div style="display:flex; align-items:center; gap:16px;">
-          <span style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--muted);">${formatDate(item.date)}</span>
-          <button class="btn-icon" style="width:32px; height:32px; margin-bottom:0; font-size:0.85rem;" onclick="toggleRestDayType('${item.date}')" title="Switch to ${isActive ? 'Complete' : 'Active'} Rest">🔄</button>
-          <button class="btn-icon" style="width:32px; height:32px; margin-bottom:0; font-size:0.85rem;" onclick="removeRestDay('${item.date}')" title="Delete Rest Day">✕</button>
-        </div>
+      const d = new Date(item.date + 'T00:00:00');
+      const label = `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()} · ${isActive ? 'Active rest' : 'Complete rest'}`;
+      return `${headerHtml}
+      <div class="restrow${isActive ? ' active-rest' : ''}">
+        <span>${label}</span>
+        <span class="acts">
+          <button onclick="toggleRestDayType('${item.date}')" title="Switch to ${isActive ? 'Complete' : 'Active'} rest" aria-label="Switch rest type">↺</button>
+          <button onclick="removeRestDay('${item.date}')" title="Delete rest day" aria-label="Delete rest day">✕</button>
+        </span>
       </div>`;
     }
 
-    // ── RENDER WORKOUT ──
+    // ── WORKOUT ──
     const w = item.data;
-    const vol = w.exercises.reduce((a, e) => a + (e.sets * e.reps * e.weight), 0);
+    const vol = workoutVolume(w);
     const density = w.duration ? (vol / w.duration).toFixed(1) : 0;
-    const chips = [...new Set(w.exercises.map(e => e.name))].map(name => `<span class="chip">${name}</span>`).join('');
-    const musclePills = [...new Set(w.exercises.map(e => e.muscle).filter(Boolean))]
-      .map(m => `<span class="meta-pill">${m}</span>`).join('');
+    const names = [...new Set(w.exercises.map(e => e.name))].map(escapeHtml).join(' · ');
+    const muscles = [...new Set(w.exercises.map(e => e.muscle).filter(Boolean))]
+      .slice(0, 2).map(m => escapeHtml(m === 'Shoulders' ? 'Delts' : m)).join(' · ');
+    const d = new Date(w.date + 'T00:00:00');
+    const num = numberById[w.id];
 
-    return `
+    return `${headerHtml}
     <div class="workout-entry-wrap">
       <div class="swipe-delete-bg">Delete ✕</div>
-      <div class="workout-entry glass-panel" id="we-${w.id}" onclick="openViewWorkout('${w.id}')">
-        <div class="workout-entry-header">
-          <div class="workout-entry-name">${w.name}</div>
-          <div class="workout-meta">
-            ${musclePills}
-            ${w.duration ? `<span class="meta-pill"><strong>${w.duration}</strong> min</span>` : ''}
-            <span class="meta-pill"><strong>${Math.round(vol).toLocaleString()}</strong> vol</span>
-            <span class="meta-pill">⚡ <strong>${density}</strong> /min</span>
+      <div class="workout-entry" id="we-${w.id}" onclick="openViewWorkout('${w.id}')">
+        <div class="dt"><b>${d.getDate()}</b><small>${d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}</small></div>
+        <div class="bd">
+          <div class="ttl"><b>${escapeHtml(w.name)}</b>${muscles ? `<span class="tag">${muscles}</span>` : ''}</div>
+          <div class="mt">
+            ${w.duration ? `<span>${w.duration} min</span>` : ''}
+            <span><em>${Math.round(vol).toLocaleString()} kg</em></span>
+            ${density ? `<span>${density}/min</span>` : ''}
+            ${isMilestone(num) ? `<span>🏅 ${ordinal(num)} workout</span>` : ''}
           </div>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div class="exercise-chips">${chips}</div>
-          <span style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:var(--text);opacity:0.6;">${formatDate(w.date)}</span>
+          <div class="ls">${names}</div>
         </div>
       </div>
     </div>`;
@@ -167,7 +194,7 @@ function renderHistory() {
   list.innerHTML = itemsHtml + paginationHtml;
 
   if (typeof gsap !== 'undefined') {
-    gsap.from(list.querySelectorAll('.rest-entry, .workout-entry-wrap'), {
+    gsap.from(list.querySelectorAll('.restrow, .workout-entry-wrap'), {
       opacity: 0, y: 10, duration: 0.3, ease: 'power1.out', stagger: 0.04
     });
   }
@@ -186,10 +213,9 @@ function showHistorySkeletons() {
   const container = document.getElementById('historyList');
   if (container) {
     container.innerHTML = `
-      <div class="skeleton skeleton-card"></div>
-      <div class="skeleton skeleton-card"></div>
-      <div class="skeleton skeleton-card"></div>
-      <div class="skeleton skeleton-card" style="opacity: 0.5;"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
     `;
   }
 }
@@ -205,22 +231,25 @@ function renderRecoveryHistory() {
   }
   if (card) card.style.display = '';
   list.innerHTML = sorted.map(r => `
-    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--glass-border);">
+    <div class="rec-item">
       <div>
-        <div style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--muted);margin-bottom:4px;">${formatDate(r.date)}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          ${r.sleep ? `<span class="chip">😴 ${r.sleep}h sleep</span>` : ''}
-          ${r.protein ? `<span class="chip">🥩 ${r.protein}g protein</span>` : ''}
-          ${r.bodyweight ? `<span class="chip">⚖️ ${r.bodyweight}kg</span>` : ''}
-          ${r.zinc ? `<span class="chip" style="color:var(--green)">💊 Zinc</span>` : ''}
-          ${r.creatine ? `<span class="chip" style="color:var(--green)">⚡ Creatine</span>` : ''}
-          ${r.soreness ? `<span class="chip">😤 Soreness ${r.soreness}/10</span>` : ''}
+        <div class="rec-date">${formatDate(r.date)}</div>
+        <div class="rec-chips">
+          ${r.sleep ? `<span class="mini">Sleep ${r.sleep}h</span>` : ''}
+          ${r.protein ? `<span class="mini">Protein ${r.protein}g</span>` : ''}
+          ${r.bodyweight ? `<span class="mini">BW ${r.bodyweight}kg</span>` : ''}
+          ${r.zinc ? `<span class="mini ok">Zinc</span>` : ''}
+          ${r.creatine ? `<span class="mini ok">Creatine</span>` : ''}
+          ${r.soreness ? `<span class="mini">Soreness ${r.soreness}/10</span>` : ''}
         </div>
       </div>
-      <button class="btn-share" style="flex-shrink:0;margin-left:12px;" onclick="openEditRecovery('${r.date}')">✏️ Edit</button>
+      <button class="tag" onclick="openEditRecovery('${r.date}')">Edit</button>
     </div>
   `).join('');
 }
+
+let prShowAll = false;
+function togglePRAll() { prShowAll = !prShowAll; renderPRs(); }
 
 function renderPRs() {
   const prSkeleton = document.getElementById('prSkeleton');
@@ -228,7 +257,7 @@ function renderPRs() {
   if (prSkeleton) prSkeleton.style.display = 'none';
   if (prContent) prContent.style.display = '';
 
-  // Build PRs map: exercise name → best entry (with muscle group from the workout)
+  // PRs map: exercise name → heaviest entry (with its est. 1RM), ranked by est. 1RM
   const prs = {};
   workouts.forEach(w => {
     w.exercises.forEach(e => {
@@ -240,42 +269,32 @@ function renderPRs() {
     });
   });
 
-  const allEntries = Object.values(prs).sort((a, b) => b.weight - a.weight);
+  const allEntries = Object.values(prs)
+    .map(p => ({ ...p, rm: Math.round(calculate1RM(p.weight, p.reps)) }))
+    .sort((a, b) => b.rm - a.rm);
   const grid = document.getElementById('prGrid');
   const tabsEl = document.getElementById('prMuscleTabs');
 
   if (!allEntries.length) {
     tabsEl.innerHTML = '';
-    grid.innerHTML = `<div class="empty-state" style="grid-column:span 2"><div class="empty-icon">🏆</div>Log workouts to see your PRs.</div>`;
+    grid.innerHTML = `<div class="empty-inline">Log workouts to see your PRs.</div>`;
     return;
   }
 
-  // Build muscle group list
   const muscles = ['All', ...new Set(allEntries.map(e => e.muscle))];
+  if (!muscles.includes(activePRMuscle)) activePRMuscle = 'All';
+  tabsEl.innerHTML = muscles.length > 2 ? muscles.map(m => `
+    <button class="chip ${m === activePRMuscle ? 'on' : ''}" data-m="${escapeAttr(m)}" onclick="setPRMuscle(this.dataset.m)">${escapeHtml(m)}</button>
+  `).join('') : '';
 
-  // Render tabs
-  tabsEl.innerHTML = muscles.map(m => `
-    <button class="muscle-tab-btn ${m === activePRMuscle ? 'active' : ''}" onclick="setPRMuscle('${m}')">${m}</button>
-  `).join('');
-
-  // Filter entries
   const filtered = activePRMuscle === 'All' ? allEntries : allEntries.filter(e => e.muscle === activePRMuscle);
-
-  grid.innerHTML = filtered.slice(0, 10).map(pr => {
-    const oneRM = Math.round(calculate1RM(pr.weight, pr.reps));
-    return `
-    <div class="pr-card glass-panel">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
-        <div class="pr-exercise">${pr.name}</div>
-        <span style="font-family:'JetBrains Mono',monospace;font-size:0.6rem;color:var(--muted);background:var(--glass-border);padding:2px 7px;border-radius:10px;white-space:nowrap;">${pr.muscle}</span>
-      </div>
-      <div class="pr-weight">${pr.weight} <span style="font-size:1rem;color:var(--text);opacity:0.5;">kg</span></div>
-      <div class="pr-detail">${pr.sets}×${pr.reps} · ${formatDate(pr.date)}</div>
-      <div style="margin-top:12px;display:inline-block;background:rgba(224,138,62,0.1);border:1px solid rgba(224,138,62,0.2);color:var(--accent);padding:4px 8px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:0.7rem;letter-spacing:0.05em;">
-        EST 1RM: <strong>${oneRM} KG</strong>
-      </div>
-    </div>`;
-  }).join('');
+  const limit = prShowAll ? 30 : 5;
+  const rows = filtered.slice(0, limit).map(pr => `
+    <div class="pr"><b>${escapeHtml(pr.name)}</b><small>${pr.weight} kg × ${pr.reps} · ${formatShortDate(pr.date)}</small><div class="v">${pr.rm}<i> kg</i></div></div>`).join('');
+  const hidden = filtered.length - Math.min(filtered.length, limit);
+  const more = (hidden > 0 || (prShowAll && filtered.length > 5))
+    ? `<div class="plat"><span class="more">${hidden > 0 ? `+ ${hidden} more` : ''}</span><span class="all" onclick="togglePRAll()">${prShowAll ? 'SHOW LESS' : 'SEE ALL'} →</span></div>` : '';
+  grid.innerHTML = rows + more;
 }
 
 function setPRMuscle(muscle) {
@@ -305,7 +324,7 @@ function computeReadiness() {
   if (hasRecentLog) {
     if (latestLog.sleep > 0) {
       if (latestLog.sleep < 6) { flags++; reasons.push(`Only ${latestLog.sleep}h sleep logged`); }
-      else if (latestLog.sleep < 7) { cautions++; reasons.push(`${latestLog.sleep}h sleep, a bit short`); }
+      else if (latestLog.sleep < 7) { cautions++; reasons.push(`${latestLog.sleep}h sleep — a bit short`); }
     }
     if (latestLog.soreness >= 7) { flags++; reasons.push(`High soreness logged (${latestLog.soreness}/10)`); }
     else if (latestLog.soreness >= 5) { cautions++; reasons.push(`Moderate soreness logged (${latestLog.soreness}/10)`); }
@@ -334,7 +353,6 @@ function computeReadiness() {
 
 function renderReadinessCard() {
   const card = document.getElementById('readinessCard');
-  const icon = document.getElementById('readinessIcon');
   const label = document.getElementById('readinessLabel');
   const reasonsEl = document.getElementById('readinessReasons');
   if (!card) return;
@@ -345,22 +363,66 @@ function renderReadinessCard() {
   // signal at all) — stay quiet rather than show a meaningless card.
   if (!hasSignal) { card.style.display = 'none'; return; }
 
-  card.style.display = '';
-  card.classList.remove('readiness-fresh', 'readiness-moderate', 'readiness-fatigued');
-  card.classList.add(`readiness-${level}`);
+  card.style.display = 'flex';
+  card.classList.remove('fresh', 'moderate', 'fatigued');
+  card.classList.add(level);
 
   const copy = {
-    fresh: { icon: '💪', text: 'Fresh, ready to train' },
-    moderate: { icon: '⚖️', text: 'Moderate, listen to your body' },
-    fatigued: { icon: '😴', text: 'Fatigued, consider a lighter session or rest' }
+    fresh: 'Ready to train.',
+    moderate: 'Listen to your body.',
+    fatigued: 'Consider a lighter session or rest.'
   }[level];
 
-  icon.textContent = copy.icon;
-  label.textContent = copy.text;
-  reasonsEl.textContent = reasons.length ? reasons.join(' · ') : 'No concerns detected.';
+  label.textContent = level.toUpperCase();
+  reasonsEl.textContent = reasons.length ? `${copy} ${reasons.join(' · ')}` : `${copy} No concerns detected.`;
+}
+
+// "Days since your last session" strip (Log tab)
+function renderSessionAlert() {
+  const el = document.getElementById('sessionAlert');
+  if (!el) return;
+  const last = workouts[0];
+  if (!last) { el.style.display = 'none'; return; }
+  const days = Math.round((new Date(getLocalDateString() + 'T00:00:00') - new Date(last.date + 'T00:00:00')) / 86400000);
+  if (days < 3) { el.style.display = 'none'; return; }
+  document.getElementById('sessionAlertBadge').textContent = `${days} DAYS`;
+  document.getElementById('sessionAlertText').textContent =
+    `since your last session (${last.name}, ${formatShortDate(last.date)}).${days >= 14 ? ' Start light today.' : ''}`;
+  el.style.display = 'flex';
+}
+
+// Footnote under the check-in tiles + prefill from today's log
+function updateCheckinNote() {
+  const note = document.getElementById('checkinNote');
+  if (!note) return;
+  const sorted = [...recoveryLogs].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const latest = sorted[0];
+  note.textContent = latest
+    ? `Last check-in ${formatShortDate(latest.date)}. Logging one a day turns on your readiness score.`
+    : 'Logging one a day turns on your readiness score.';
+
+  const bw = document.getElementById('rBodyweight');
+  const latestBW = sorted.find(r => r.bodyweight > 0);
+  if (bw && latestBW) bw.placeholder = String(latestBW.bodyweight);
+
+  // If today already has a log and the tiles are untouched, show it for editing
+  const todayLog = recoveryLogs.find(r => r.date === getLocalDateString());
+  const ids = ['rSleep', 'rProtein', 'rBodyweight'];
+  if (todayLog && ids.every(id => !document.getElementById(id).value)) {
+    if (todayLog.sleep) document.getElementById('rSleep').value = todayLog.sleep;
+    if (todayLog.protein) document.getElementById('rProtein').value = todayLog.protein;
+    if (todayLog.bodyweight) document.getElementById('rBodyweight').value = todayLog.bodyweight;
+    document.getElementById('rZinc').checked = !!todayLog.zinc;
+    document.getElementById('rCreatine').checked = !!todayLog.creatine;
+    if (todayLog.soreness) {
+      document.getElementById('rSoreness').value = todayLog.soreness;
+      document.getElementById('sorenessVal').textContent = todayLog.soreness;
+    }
+  }
 }
 
 function checkRecoveryReminder() {
+  updateCheckinNote();
   const banner = document.getElementById('recoveryReminderBanner');
   const textEl = document.getElementById('recoveryReminderText');
   if (!banner || !textEl) return;
@@ -378,7 +440,7 @@ function checkRecoveryReminder() {
     // Never logged recovery at all — only nudge once the user has at least
     // one workout, so brand-new users aren't hit with this on their first visit.
     if (!workouts.length) { banner.style.display = 'none'; return; }
-    textEl.textContent = "💤 You haven't logged any recovery data yet. Tap to start tracking sleep, protein & more";
+    textEl.textContent = "You haven't logged any recovery data yet. Tap to start tracking sleep, protein and more.";
     banner.style.display = 'flex';
     return;
   }
@@ -390,8 +452,8 @@ function checkRecoveryReminder() {
   }
 
   textEl.textContent = daysSince === 1
-    ? "💤 You haven't logged recovery today. Keep the streak going"
-    : `💤 You haven't logged recovery in ${daysSince} days. Tap to catch up`;
+    ? "You haven't logged recovery today. Keep the streak going."
+    : `You haven't logged recovery in ${daysSince} days. Tap to catch up.`;
   banner.style.display = 'flex';
 }
 
@@ -443,43 +505,30 @@ function renderNutritionInsights() {
   }
 
   statsContainer.innerHTML = `
-    <div class="nutrient-card glass-panel">
-      <span class="streak-badge">STRK: ${proteinStreak}d</span>
-      <span class="nutrient-icon">🥩</span>
-      <div class="nutrient-count">${totalProtein}g</div>
-      <div class="nutrient-label">Total Protein Logged</div>
+    <div class="nutrient-card">
+      <span class="streak-badge">STRK ${proteinStreak}d</span>
+      <div class="nutrient-count">${totalProtein.toLocaleString()}g</div>
+      <div class="nutrient-label">Protein logged</div>
     </div>
-    <div class="nutrient-card glass-panel">
-      <span class="nutrient-icon">💊</span>
+    <div class="nutrient-card">
       <div class="nutrient-count">${zincDays}</div>
-      <div class="nutrient-label">Days Zinc Logged</div>
+      <div class="nutrient-label">Days zinc</div>
     </div>
-    <div class="nutrient-card glass-panel">
-      <span class="nutrient-icon">⚡</span>
+    <div class="nutrient-card">
       <div class="nutrient-count">${creatineDays}</div>
-      <div class="nutrient-label">Days Creatine</div>
+      <div class="nutrient-label">Days creatine</div>
     </div>
-    <div class="nutrient-card glass-panel">
-      <span class="nutrient-icon">⚖️</span>
+    <div class="nutrient-card">
       <div class="nutrient-count">${latestBW ? latestBW.bodyweight + 'kg' : '—'}</div>
-      <div class="nutrient-label">Latest Bodyweight</div>
+      <div class="nutrient-label">Latest bodyweight</div>
     </div>
   `;
 
-  // Render 7-day Mini Heatmap
+  // 7-day supplement/protein strip
   heatmapContainer.innerHTML = last7Days.map(date => {
     const log = recoveryLogs.find(r => r.date === date);
     const active = log && (log.zinc || log.creatine || log.protein > 0);
-    return `
-      <div style="
-        flex: 1; 
-        height: 12px; 
-        border-radius: 3px; 
-        background: ${active ? 'var(--green)' : 'var(--glass-border)'};
-        box-shadow: ${active ? '0 0 8px var(--green)' : 'none'};
-        opacity: ${active ? '0.8' : '1'};
-      " title="${date}"></div>
-    `;
+    return `<i class="${active ? 'on' : ''}" title="${date}"></i>`;
   }).join('');
 }
 
@@ -505,15 +554,15 @@ function peekHistoryBlock(bid) {
   popover.className = 'peek-popover';
 
   if (!history.length) {
-    popover.innerHTML = `<div class="peek-popover-title">${name}</div><div class="peek-popover-empty">No history yet</div>`;
+    popover.innerHTML = `<div class="peek-popover-title">${escapeHtml(name)}</div><div class="peek-popover-empty">No history yet</div>`;
   } else {
     const prWeight = Math.max(...history.map(h => h.weight));
     popover.innerHTML = `
-      <div class="peek-popover-title">Last ${history.length} · ${name}</div>
+      <div class="peek-popover-title">Last ${history.length} · ${escapeHtml(name)}</div>
       <table>
-        ${history.map(h => `<tr${h.weight === prWeight ? ' style="color:var(--accent)"' : ''}>
+        ${history.map(h => `<tr${h.weight === prWeight ? ' class="pr"' : ''}>
           <td>${formatDate(h.date)}</td>
-          <td>${h.sets}×${h.reps} @ <strong style="color:var(--accent)">${h.weight}kg</strong>${h.weight === prWeight ? ' 🏆' : ''}</td>
+          <td>${h.sets}×${h.reps} @ <strong>${h.weight}kg</strong>${h.weight === prWeight ? ' PR' : ''}</td>
         </tr>`).join('')}
       </table>`;
   }
@@ -549,16 +598,16 @@ function peekHistory(id) {
   popover.className = 'peek-popover';
 
   if (!history.length) {
-    popover.innerHTML = `<div class="peek-popover-title">${name}</div><div class="peek-popover-empty">No history yet</div>`;
+    popover.innerHTML = `<div class="peek-popover-title">${escapeHtml(name)}</div><div class="peek-popover-empty">No history yet</div>`;
   } else {
     // Find the PR weight across all history
     const prWeight = Math.max(...history.map(h => h.weight));
     popover.innerHTML = `
-      <div class="peek-popover-title">Last ${history.length} · ${name}</div>
+      <div class="peek-popover-title">Last ${history.length} · ${escapeHtml(name)}</div>
       <table>
-        ${history.map(h => `<tr${h.weight === prWeight ? ' style="color:var(--accent)"' : ''}>
+        ${history.map(h => `<tr${h.weight === prWeight ? ' class="pr"' : ''}>
           <td>${formatDate(h.date)}</td>
-          <td>${h.sets}×${h.reps} @ <strong style="color:var(--accent)">${h.weight}kg</strong>${h.weight === prWeight ? ' 🏆' : ''}</td>
+          <td>${h.sets}×${h.reps} @ <strong>${h.weight}kg</strong>${h.weight === prWeight ? ' PR' : ''}</td>
         </tr>`).join('')}
       </table>`;
   }
@@ -644,7 +693,7 @@ function deleteWorkout(id) {
           workouts.sort((a, b) => new Date(b.date) - new Date(a.date));
           updateStats();
           renderHistory();
-          toast('Failed to delete from cloud. Restored.');
+          toast('Failed to delete from cloud — restored.');
         }
       }, 5000);
 
@@ -737,7 +786,7 @@ function removeRestDay(date) {
           renderHistory();
           renderProgress();
           renderHeatmap();
-          toast('Failed to remove from cloud. Restored.');
+          toast('Failed to remove from cloud — restored.');
         }
       }, 5000);
 
@@ -844,13 +893,12 @@ function showRecap(workout, isVolumePR) {
     const weightHtml = group.setsData.map(e => e.w).join('<br>');
 
     tableRows += `<tr>
-      <td style="vertical-align:top;padding-top:10px;">${group.name}${isPR ? '<span class="recap-pr-badge">NEW PR</span>' : ''}</td>
-      <td style="color:var(--muted);font-size:0.72rem;vertical-align:top;padding-top:10px;">${group.muscle || '—'}</td>
-      <td style="vertical-align:top;padding-top:10px;line-height:1.5;">${setsHtml}</td>
-      <td style="vertical-align:top;padding-top:10px;line-height:1.5;">${repsHtml}</td>
-      <td style="vertical-align:top;padding-top:10px;line-height:1.5;">${weightHtml}</td>
-      <td style="vertical-align:top;padding-top:10px;">${Math.round(totalVol)}</td>
-      <td style="color:var(--accent);vertical-align:top;padding-top:10px;">${Math.round(max1RM)}</td>
+      <td class="nm">${escapeHtml(group.name)}${isPR ? '<span class="recap-pr-badge">NEW PR</span>' : ''}</td>
+      <td>${setsHtml}</td>
+      <td>${repsHtml}</td>
+      <td>${weightHtml}</td>
+      <td>${Math.round(totalVol)}</td>
+      <td>${Math.round(max1RM)}</td>
     </tr>`;
   });
   document.getElementById('recapTableBody').innerHTML = tableRows;
@@ -859,13 +907,13 @@ function showRecap(workout, isVolumePR) {
   const notesEl = document.getElementById('recapNotes');
   const notesText = document.getElementById('recapNotesText');
   if (workout.notes) {
-    notesText.textContent = `"${workout.notes}"`;
+    notesText.textContent = workout.notes;
     notesEl.style.display = 'block';
   } else {
     notesEl.style.display = 'none';
   }
 
-  if (isVolumePR) toast('🔥 NEW ALL-TIME VOLUME PR!');
+  if (isVolumePR) toast('New all-time volume PR!', '🔥');
 
   document.getElementById('recapOverlay').classList.add('active');
   lockBodyScroll();
@@ -897,7 +945,7 @@ async function sharePosterImage(canvas, filename) {
 
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: 'CtrlSet' });
-      toast('Shared! 📸');
+      toast('Shared!', '📸');
       return;
     }
   } catch (err) {
@@ -912,11 +960,11 @@ async function sharePosterImage(canvas, filename) {
   link.download = filename;
   link.href = canvas.toDataURL('image/jpeg', 0.95);
   link.click();
-  toast('Poster saved! Ready for Instagram. 📸');
+  toast('Poster saved. Ready to share.', '📸');
 }
 
 function shareProgress() {
-  toast('Generating poster... ⏳');
+  toast('Generating poster…', '⏳');
 
   const node = document.getElementById('share-node');
   const { start, end } = getMonthBounds(0);
@@ -926,63 +974,28 @@ function shareProgress() {
   const unlockedCount = achievements.filter(a => a.unlocked).length;
   const monthLabel = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
-  // Adapt colors based on Light/Dark mode for the poster output
-  const isLight = document.body.classList.contains('light-mode');
-  const bgGrid = isLight ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.02)';
-  const bgColor = isLight ? '#f4f2ee' : '#131211';
-  const cardBg = isLight ? 'rgba(255,255,255,0.8)' : 'rgba(20,20,20,0.8)';
-  const textColor = isLight ? '#1c1a16' : '#f2f0ec';
-  const mutedColor = isLight ? '#777' : '#888';
-  const borderColor = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
+  const dark = !document.body.classList.contains('light-mode');
 
   node.innerHTML = `
-    <div class="share-content" style="background-color: ${bgColor}; background-image: radial-gradient(circle at 15% 50%, rgba(224,138,62,0.08), transparent 40%), radial-gradient(circle at 85% 30%, rgba(201,105,79,0.08), transparent 40%), linear-gradient(${bgGrid} 1px, transparent 1px), linear-gradient(90deg, ${bgGrid} 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px; padding: 40px; border-radius: 20px;">
-
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 30px;">
-        <div>
-          <div style="font-family:'Outfit', sans-serif; font-weight:700; font-size:3.5rem; letter-spacing:0.08em; color:var(--accent); margin-bottom:5px; line-height:1; text-shadow: 0 0 12px rgba(224,138,62,0.22);">
-            Ctrl<span style="color:${textColor}">Set</span>
-          </div>
-          <div style="font-family:'JetBrains Mono', monospace; font-size:0.85rem; letter-spacing:0.1em; color:${mutedColor}; text-transform:uppercase;">
-            Progress Report: ${escapeHtml(monthLabel)}
-          </div>
-        </div>
+    <div class="share-content poster${dark ? ' dark' : ''}">
+      <div class="poster-top">
+        <div class="poster-logo">CTRL<span>SET</span></div>
+        <div class="poster-date">${escapeHtml(monthLabel)}</div>
       </div>
-
-      <div style="display:flex; gap:16px; margin-bottom:30px;">
-        <div style="background:${cardBg}; border:1px solid ${borderColor}; border-radius:16px; padding:20px; flex:1; position:relative; overflow:hidden;">
-          <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, var(--accent), transparent);"></div>
-          <div style="font-family:'JetBrains Mono', monospace; font-size:0.72rem; letter-spacing:0.1em; color:${mutedColor}; margin-bottom:8px;">VOLUME</div>
-          <div style="font-family:'Outfit', sans-serif; font-weight:700; font-size:2rem; color:var(--accent); line-height:1;">${Math.round(stats.volume).toLocaleString()} KG</div>
-        </div>
-        <div style="background:${cardBg}; border:1px solid ${borderColor}; border-radius:16px; padding:20px; flex:1; position:relative; overflow:hidden;">
-          <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, var(--accent), transparent);"></div>
-          <div style="font-family:'JetBrains Mono', monospace; font-size:0.72rem; letter-spacing:0.1em; color:${mutedColor}; margin-bottom:8px;">WORKOUTS</div>
-          <div style="font-family:'Outfit', sans-serif; font-weight:700; font-size:2rem; color:${textColor}; line-height:1;">${stats.workoutCount}</div>
-        </div>
-        <div style="background:${cardBg}; border:1px solid ${borderColor}; border-radius:16px; padding:20px; flex:1; position:relative; overflow:hidden;">
-          <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, var(--accent), transparent);"></div>
-          <div style="font-family:'JetBrains Mono', monospace; font-size:0.72rem; letter-spacing:0.1em; color:${mutedColor}; margin-bottom:8px;">BEST STREAK</div>
-          <div style="font-family:'Outfit', sans-serif; font-weight:700; font-size:2rem; color:${textColor}; line-height:1;">${stats.bestStreak}D</div>
-        </div>
+      <div class="poster-title">Progress report</div>
+      <div class="poster-stats">
+        <div class="poster-stat hi"><div class="l">Volume</div><div class="v">${Math.round(stats.volume).toLocaleString()} kg</div></div>
+        <div class="poster-stat"><div class="l">Workouts</div><div class="v">${stats.workoutCount}</div></div>
+        <div class="poster-stat"><div class="l">Best streak</div><div class="v">${stats.bestStreak}d</div></div>
       </div>
-
       ${prs.length ? `
-      <div style="background:${cardBg}; border:1px solid ${borderColor}; border-radius:20px; padding:24px; margin-bottom:20px;">
-        <div style="font-family:'JetBrains Mono', monospace; font-size:0.75rem; letter-spacing:0.1em; color:${mutedColor}; margin-bottom:16px; border-bottom:1px solid ${borderColor}; padding-bottom:12px;">🏆 PRs THIS MONTH</div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px;">
-          ${prs.map(pr => `
-            <span style="font-family:'JetBrains Mono', monospace; font-size:0.85rem; color:var(--accent); background:rgba(224,138,62,0.1); padding:6px 12px; border-radius:6px; border:1px solid rgba(224,138,62,0.2);">
-              ${escapeHtml(pr.name)} <strong style="font-weight:700;">${pr.weight}kg</strong>
-            </span>
-          `).join('')}
+      <div class="poster-box">
+        <div class="l">PRs this month</div>
+        <div class="poster-pills">
+          ${prs.map(pr => `<span class="poster-pill">${escapeHtml(pr.name)} ${pr.weight}kg</span>`).join('')}
         </div>
       </div>` : ''}
-
-      <div style="background:${cardBg}; border:1px solid ${borderColor}; border-radius:16px; padding:18px 24px; display:flex; justify-content:space-between; align-items:center;">
-        <span style="font-family:'JetBrains Mono', monospace; font-size:0.8rem; letter-spacing:0.05em; color:${mutedColor};">🏅 ACHIEVEMENTS UNLOCKED</span>
-        <span style="font-family:'Outfit', sans-serif; font-weight:700; font-size:1.6rem; color:var(--accent);">${unlockedCount}/${achievements.length}</span>
-      </div>
+      <div class="poster-ach"><span class="l">Badges unlocked</span><span class="v">${unlockedCount}/${achievements.length}</span></div>
     </div>
   `;
 
@@ -1006,7 +1019,7 @@ function shareWorkout(id) {
   const w = workouts.find(x => x.id === id);
   if (!w) return;
   
-  toast('Generating poster... ⏳');
+  toast('Generating poster…', '⏳');
   
   const vol = w.exercises.reduce((a, e) => a + (e.sets * e.reps * e.weight), 0);
   const node = document.getElementById('share-node');
@@ -1019,69 +1032,33 @@ function shareWorkout(id) {
     grouped[key].loads.push({ s: e.sets, r: e.reps, w: e.weight });
   });
 
-  // Adapt colors based on Light/Dark mode for the poster output
-  const isLight = document.body.classList.contains('light-mode');
-  const bgGrid = isLight ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.02)';
-  const bgColor = isLight ? '#f4f2ee' : '#131211';
-  const cardBg = isLight ? 'rgba(255,255,255,0.8)' : 'rgba(20,20,20,0.8)';
-  const textColor = isLight ? '#1c1a16' : '#f2f0ec';
-  const mutedColor = isLight ? '#777' : '#888';
-  const borderColor = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
+  const dark = !document.body.classList.contains('light-mode');
 
   node.innerHTML = `
-    <div class="share-content" style="background-color: ${bgColor}; background-image: radial-gradient(circle at 15% 50%, rgba(224,138,62,0.08), transparent 40%), radial-gradient(circle at 85% 30%, rgba(201,105,79,0.08), transparent 40%), linear-gradient(${bgGrid} 1px, transparent 1px), linear-gradient(90deg, ${bgGrid} 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px; padding: 40px; border-radius: 20px;">
-      
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 30px;">
-        <div>
-          <div style="font-family:'Outfit', sans-serif; font-weight:700; font-size:3.5rem; letter-spacing:0.08em; color:var(--accent); margin-bottom:5px; line-height:1; text-shadow: 0 0 12px rgba(224,138,62,0.22);">
-            Ctrl<span style="color:${textColor}">Set</span>
-          </div>
-          <div style="font-family:'JetBrains Mono', monospace; font-size:0.85rem; letter-spacing:0.1em; color:${mutedColor}; text-transform:uppercase;">
-            ${formatDate(w.date)}
-          </div>
-        </div>
+    <div class="share-content poster${dark ? ' dark' : ''}">
+      <div class="poster-top">
+        <div class="poster-logo">CTRL<span>SET</span></div>
+        <div class="poster-date">${formatDate(w.date)}</div>
       </div>
-
-      <div style="font-family:'Outfit', sans-serif; font-weight:700; font-size:2.8rem; letter-spacing:0.05em; color:${textColor}; margin-bottom:24px; line-height:1.1;">
-        ${w.name}
+      <div class="poster-title">${escapeHtml(w.name)}</div>
+      <div class="poster-stats">
+        <div class="poster-stat hi"><div class="l">Total volume</div><div class="v">${Math.round(vol).toLocaleString()} kg</div></div>
+        ${w.duration ? `<div class="poster-stat"><div class="l">Duration</div><div class="v">${w.duration} min</div></div>` : ''}
       </div>
-
-      <div style="display:flex; gap:16px; margin-bottom:30px;">
-        <div style="background:${cardBg}; border:1px solid ${borderColor}; border-radius:16px; padding:20px; flex:1; position:relative; overflow:hidden;">
-          <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, var(--accent), transparent);"></div>
-          <div style="font-family:'JetBrains Mono', monospace; font-size:0.75rem; letter-spacing:0.12em; color:${mutedColor}; margin-bottom:8px;">TOTAL VOLUME</div>
-          <div style="font-family:'Outfit', sans-serif; font-weight:700; font-size:2.4rem; color:var(--accent); line-height:1;">${Math.round(vol).toLocaleString()} KG</div>
-        </div>
-        ${w.duration ? `
-        <div style="background:${cardBg}; border:1px solid ${borderColor}; border-radius:16px; padding:20px; flex:1; position:relative; overflow:hidden;">
-          <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, var(--accent), transparent);"></div>
-          <div style="font-family:'JetBrains Mono', monospace; font-size:0.75rem; letter-spacing:0.12em; color:${mutedColor}; margin-bottom:8px;">DURATION</div>
-          <div style="font-family:'Outfit', sans-serif; font-weight:700; font-size:2.4rem; color:${textColor}; line-height:1;">${w.duration} MIN</div>
-        </div>` : ''}
-      </div>
-
-      <div style="background:${cardBg}; border:1px solid ${borderColor}; border-radius:20px; padding:24px;">
-        <div style="font-family:'JetBrains Mono', monospace; font-size:0.75rem; letter-spacing:0.1em; color:${mutedColor}; margin-bottom:20px; border-bottom:1px solid ${borderColor}; padding-bottom:12px;">EXERCISES</div>
-        
-        ${Object.values(grouped).map((group, i, arr) => `
-          <div style="margin-bottom:${i === arr.length - 1 ? '0' : '20px'};">
-            <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
-              <span style="font-size:1.2rem; font-weight:500; color:${textColor}; font-family:'Outfit', sans-serif; font-weight:700; letter-spacing:0.04em;">${group.name}</span>
-              ${group.muscle ? `<span style="font-family:'JetBrains Mono', monospace; font-size:0.65rem; color:${mutedColor}; text-transform:uppercase;">${group.muscle}</span>` : ''}
-            </div>
-            <div style="display:flex; flex-wrap:wrap; gap:8px;">
-              ${group.loads.map(l => `
-                <span style="font-family:'JetBrains Mono', monospace; font-size:0.85rem; color:var(--accent); background:rgba(224,138,62,0.1); padding:4px 10px; border-radius:6px; border:1px solid rgba(224,138,62,0.2);">
-                  ${l.s} × ${l.r} @ <strong style="font-weight:600;">${l.w}kg</strong>
-                </span>
-              `).join('')}
+      <div class="poster-box">
+        <div class="l">Exercises</div>
+        ${Object.values(grouped).map(group => `
+          <div class="poster-ex">
+            <div class="poster-ex-h"><b>${escapeHtml(group.name)}</b>${group.muscle ? `<span>${escapeHtml(group.muscle)}</span>` : ''}</div>
+            <div class="poster-pills">
+              ${group.loads.map(l => `<span class="poster-pill">${l.s} × ${l.r} @ ${l.w}kg</span>`).join('')}
             </div>
           </div>
         `).join('')}
       </div>
     </div>
   `;
-  
+
   setTimeout(() => {
     // Target the specific inner content so background styling stays perfectly bound
     html2canvas(node.querySelector('.share-content'), {

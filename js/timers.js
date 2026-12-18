@@ -26,7 +26,7 @@ function startTimer(seconds) {
       clearInterval(timerInterval);
       widget.classList.add('blinking');
       miniPill.classList.add('blinking');
-      toast('⏰ Rest time is up!');
+      toast('Rest time is up!', '⏰');
       if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
     }
   }, 1000);
@@ -89,19 +89,18 @@ let sessionClockInterval = null;
 
 function startSession() {
   const name = document.getElementById('wName').value.trim();
-  if (!name) return toast('Enter a workout name before starting!');
+  if (!name) {
+    toggleCustomName(true);
+    return toast('Pick a routine or name your workout first!');
+  }
 
   sessionStartTime = new Date();
   // Always stamp date to the actual start date (handles cross-midnight sessions)
   document.getElementById('wDate').value = getLocalDateString(sessionStartTime);
 
-  document.getElementById('sessionBar').classList.add('active');
   document.getElementById('sessionStartLabel').textContent =
     sessionStartTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-  const btn = document.getElementById('sessionToggleBtn');
-  btn.textContent = '■ End Session';
-  btn.classList.add('running');
+  setSessionUI(true);
 
   sessionClockInterval = setInterval(() => {
     const elapsed = Math.floor((Date.now() - sessionStartTime) / 1000);
@@ -119,9 +118,19 @@ function startSession() {
 
   // Show last time this workout was done
   updateLastSessionInfo(document.getElementById('wName').value.trim());
+}
 
-  // Show the sticky FAB
-  document.getElementById('fabEndSession').style.display = 'block';
+// One place that flips every piece of "session running" UI: the big Start /
+// live button, the meta strip, and the floating End Session button.
+function setSessionUI(running) {
+  const btn = document.getElementById('sessionToggleBtn');
+  btn.classList.toggle('live', running);
+  btn.classList.toggle('running', running);
+  document.getElementById('goA').textContent = running ? '■' : '▶';
+  document.getElementById('sessionBar').classList.toggle('active', running);
+  document.getElementById('fabEndSession').style.display = running ? 'flex' : 'none';
+  if (!running) document.getElementById('sessionClock').textContent = '00:00';
+  if (typeof updateGoButton === 'function') updateGoButton();
 }
 
 function toggleSession() {
@@ -143,14 +152,8 @@ function cancelSession() {
       clearInterval(sessionClockInterval);
       sessionClockInterval = null;
       sessionStartTime = null;
-      document.getElementById('sessionBar').classList.remove('active');
-      document.getElementById('sessionClock').textContent = '00:00';
-      const btn = document.getElementById('sessionToggleBtn');
-      btn.textContent = '▶ Start Session';
-      btn.classList.remove('running');
+      setSessionUI(false);
       toast('Session cancelled');
-      // Hide the sticky FAB
-      document.getElementById('fabEndSession').style.display = 'none';
       localStorage.removeItem('ctrlset_draft');
     }
   });
@@ -239,11 +242,9 @@ function checkAndRestoreDraft() {
 
         // Restart the session clock
         sessionStartTime = new Date(draft.startTime);
-        document.getElementById('sessionBar').classList.add('active');
         document.getElementById('sessionStartLabel').textContent = sessionStartTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        document.getElementById('sessionToggleBtn').textContent = '■ End Session';
-        document.getElementById('sessionToggleBtn').classList.add('running');
-        document.getElementById('fabEndSession').style.display = 'block';
+        setSessionUI(true);
+        renderRoutineChips();
 
         // Re-run once now (covers the case workouts already loaded) and again
         // once cloud sync finishes, so it works regardless of load order.

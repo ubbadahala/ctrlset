@@ -108,33 +108,44 @@ function computeAchievements() {
 
 function renderAchievements() {
   const grid = document.getElementById('achievementsGrid');
+  const top = document.getElementById('badgesTop');
   const skeleton = document.getElementById('achievementsSkeleton');
   const countEl = document.getElementById('achievementsCount');
   if (!grid) return;
   if (skeleton) skeleton.style.display = 'none';
-  grid.style.display = '';
 
   const achievements = computeAchievements();
   const unlockedCount = achievements.filter(a => a.unlocked).length;
   if (countEl) countEl.textContent = `${unlockedCount}/${achievements.length}`;
+
+  // Headline badges: the biggest milestone unlocked in each category
+  // (or the first one to chase, dimmed, if none yet).
+  if (top) {
+    const faces = {
+      workouts: { big: a => String(a.target), small: 'Workouts' },
+      streak:   { big: a => `${a.target}d`, small: 'Streak' },
+      volume:   { big: a => formatCompact(a.target), small: 'kg club' },
+      pr:       { big: a => String(a.target), small: 'PRs' }
+    };
+    top.innerHTML = ['workouts', 'streak', 'volume', 'pr'].map(type => {
+      const ofType = achievements.filter(a => a.type === type);
+      const got = ofType.filter(a => a.unlocked);
+      const pick = got.length ? got[got.length - 1] : ofType[0];
+      return `<div class="badge ${got.length ? '' : 'locked'}" title="${escapeAttr(pick.title + ': ' + pick.desc)}">${faces[type].big(pick)}<small>${faces[type].small}</small></div>`;
+    }).join('');
+  }
 
   grid.innerHTML = achievements.map(a => {
     const progressLabel = a.unlocked
       ? formatDate(a.unlockedDate)
       : (a.type === 'volume' ? `${Math.round(a.current).toLocaleString()}/${a.target.toLocaleString()}kg` : `${a.current}/${a.target}`);
     return `
-      <div class="achievement-badge ${a.unlocked ? 'unlocked' : 'locked'}" title="${a.desc}">
+      <div class="achievement-badge ${a.unlocked ? 'unlocked' : 'locked'}" title="${escapeAttr(a.desc)}">
         <div class="achievement-icon">${a.icon}</div>
-        <div class="achievement-title">${a.title}</div>
+        <div class="achievement-title">${escapeHtml(a.title)}</div>
         <div class="achievement-progress">${progressLabel}</div>
       </div>`;
   }).join('');
-
-  if (typeof gsap !== 'undefined') {
-    gsap.from(grid.querySelectorAll('.achievement-badge'), {
-      opacity: 0, y: 10, duration: 0.3, ease: 'power1.out', stagger: 0.025
-    });
-  }
 }
 
 // Called right after a new workout is saved. Diffs achievements computed
@@ -145,7 +156,7 @@ function checkForNewAchievements(previousUnlockedIds) {
 
   newlyUnlocked.forEach((a, i) => {
     setTimeout(() => {
-      toast(`Achievement Unlocked: ${a.title}`, a.icon);
+      toast(`Achievement unlocked: ${a.title}`, a.icon);
     }, i * 400);
   });
 

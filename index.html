@@ -2,856 +2,605 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
-<title>CtrlSet: Track Heavy, Lift Heavier</title>
-<!-- The Standard SVG Favicon -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0, viewport-fit=cover">
+<title>CtrlSet — Track Heavy, Lift Heavier</title>
 <link rel="icon" type="image/svg+xml" href="/appicon/ctrlset.svg">
-<!-- Fallback for older browsers -->
 <link rel="icon" type="image/png" href="/appicon/ctrlset.svg">
-<!-- The iOS Apple Touch Icon (Crucial for the native app feel!) -->
 <link rel="apple-touch-icon" href="/appicon/ctrlset.png">
-<!-- PWA manifest + theme color -->
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#131211">
+<meta name="theme-color" content="#FAFAF7">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="CtrlSet">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="css/style.css">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 </head>
 <body>
+<script>
+  // Apply the saved theme before first paint. Light ("paper / ink / volt") is the default.
+  if (localStorage.getItem('ctrlset_light_mode') !== '0') document.body.classList.add('light-mode');
+</script>
 
 <div id="mainAppContent" class="container">
-  <header>
-    <!-- The Left Side: Logo & Tagline Group -->
-    <div class="header-brand-group">
-      <div class="logo" style="margin-bottom: 0;"><span class="keycap-mark">^</span>CTRL<span>SET</span></div>
-      <div class="header-tagline">Track heavy. Lift heavier.</div>
-    </div>
-    
-    <!-- The Right Side: Date -->
-    <div class="date-display" id="dateDisplay"></div>
+  <header class="top">
+    <div class="logo">CTRL<span>SET</span></div>
+    <div class="date" id="dateDisplay"></div>
   </header>
 
-  <div class="tabs glass-panel">
-    <button class="tab active" onclick="switchTab('log', this)">Log</button>
-    <button class="tab" onclick="switchTab('history', this)">History</button>
-    <button class="tab" onclick="switchTab('progress', this)">Progress</button>
-    <button class="tab" onclick="switchTab('settings', this)">Settings</button>
-  </div>
-
+  <!-- ═══════════════ LOG ═══════════════ -->
   <div class="view active" id="view-log">
 
-    <div class="readiness-card" id="readinessCard" style="display:none;">
-      <div class="readiness-header">
-        <span class="readiness-icon" id="readinessIcon">💪</span>
-        <span class="readiness-label" id="readinessLabel">Fresh</span>
+    <section class="hero" id="weeklyTargetWrap">
+      <div class="lbl">This week's volume</div>
+      <div class="big"><span id="heroVol">0</span><small id="heroTarget">kg</small></div>
+      <div class="bar" id="weeklyBarWrap"><i id="weeklyBarFill"></i></div>
+      <div class="foot">
+        <span><span id="statWeek">0</span> workouts · streak <span id="statStreak">0</span></span>
+        <span id="heroLast">Last week: 0 kg</span>
       </div>
-      <div class="readiness-reasons" id="readinessReasons"></div>
+    </section>
+
+    <div class="alert" id="sessionAlert" style="display:none;"><b id="sessionAlertBadge">0 DAYS</b><span id="sessionAlertText"></span></div>
+    <div class="alert" id="readinessCard" style="display:none;"><b id="readinessLabel">FRESH</b><span id="readinessReasons"></span></div>
+    <div class="alert recovery" id="recoveryReminderBanner" style="display:none;" onclick="scrollToRecoveryForm(event)">
+      <b>RECOVERY</b><span id="recoveryReminderText"></span>
+      <button class="alert-x" onclick="dismissRecoveryReminder(event)" title="Dismiss" aria-label="Dismiss">✕</button>
     </div>
 
-    <div class="recovery-reminder-banner" id="recoveryReminderBanner" style="display:none;" onclick="scrollToRecoveryForm(event)">
-      <span id="recoveryReminderText"></span>
-      <button class="recovery-reminder-dismiss" onclick="dismissRecoveryReminder(event)" title="Dismiss">✕</button>
+    <div class="stats">
+      <div class="stat"><div class="n" id="statTotal">0</div><div class="t">Workouts</div></div>
+      <div class="stat"><div class="n" id="statVolume">0</div><div class="t">kg all-time</div></div>
+      <div class="stat"><div class="n" id="statBadges">0/16</div><div class="t">Badges</div></div>
     </div>
 
-    <div class="stats-row">
-      <div class="stat-card glass-panel">
-        <div class="stat-label">Total Workouts</div>
-        <div class="stat-value" id="statTotal">0</div>
-        <div class="stat-sub">sessions logged</div>
-      </div>
-      <div class="stat-card glass-panel">
-        <div class="stat-label">This Week</div>
-        <div class="stat-value" id="statWeek">0</div>
-        <div class="stat-sub">workouts</div>
-      </div>
-      <div class="stat-card glass-panel">
-        <div class="stat-label">Current Streak</div>
-        <div class="stat-value" id="statStreak">0</div>
-        <div class="stat-sub">days 🔥</div>
-      </div>
-      <div class="stat-card glass-panel">
-        <div class="stat-label">Total Volume</div>
-        <div class="stat-value" id="statVolume">0</div>
-        <div class="stat-sub">kg lifted all-time</div>
-      </div>
-    </div>
-
-      <!-- Weekly volume target bar -->
-      <div class="weekly-target-wrap glass-panel card" id="weeklyTargetWrap" style="padding:16px 20px;margin-bottom:24px;display:none;">
-        <div class="weekly-target-header">
-          <span>This week's volume</span>
-          <strong id="weeklyVolDisplay">0 / 0 kg</strong>
-        </div>
-        <div class="weekly-bar-bg">
-          <div class="weekly-bar-fill" id="weeklyBarFill" style="width:0%"></div>
-        </div>
-      </div>
-
-      <div class="card glass-panel">
-      <div class="card-title">Log Workout</div>
-
-      <!-- Session timer bar (shown when session is running) -->
-      <div class="session-bar" id="sessionBar" style="flex-direction: column; align-items: stretch; gap: 0;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-          <div>
-            <div class="session-label">Session in progress</div>
-            <div class="session-clock" id="sessionClock">00:00</div>
-            <div id="sessionVolDisplay" style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:var(--accent);letter-spacing:0.06em;margin-top:2px;">0 kg</div>
-            <div id="autosaveIndicator" style="font-family:'JetBrains Mono',monospace;font-size:0.6rem;color:var(--muted);letter-spacing:0.04em;margin-top:4px;opacity:0;transition:opacity 0.3s;">✓ Saved</div>
-          </div>
-          <div style="text-align:right;">
-            <div style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--muted);">
-              Started at<br><span id="sessionStartLabel" style="color:var(--text);">—</span>
-            </div>
-            <div class="last-session-bar" id="lastSessionBar"></div>
-            <button onclick="cancelSession()" style="background:none;border:none;font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--red);cursor:pointer;margin-top:6px;letter-spacing:0.05em;opacity:0.7;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.7">✕ cancel</button>
-          </div>
-        </div>
-        
-        <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 16px;">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:0.6rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">Quick Rest Timer</div>
-          <div class="quick-timers">
-            <button class="btn-timer" onclick="startTimer(60)">60s</button>
-            <button class="btn-timer" onclick="startTimer(90)">90s</button>
-            <button class="btn-timer" onclick="startTimer(120)">120s</button>
-            <button class="btn-timer" onclick="startTimer(180)">180s</button>
-          </div>
-        </div>
-      </div>
-
+    <button class="go" id="sessionToggleBtn" onclick="toggleSession()">
       <div>
-        <label style="display:flex;justify-content:space-between;align-items:center;">
-          <span>Workout Name</span>
-          <button type="button" class="btn-ghost" onclick="openRepeatWorkoutModal()" style="margin:0;padding:4px 10px;font-size:0.68rem;width:auto;">🔁 Repeat Workout</button>
-        </label>
-        <input type="text" id="wName" placeholder="e.g. Push Day, Leg Day…" list="workout-name-db" autocomplete="off">
-        <datalist id="workout-name-db"></datalist>
+        <div class="k" id="goK">Pick a routine</div>
+        <div class="w"><span id="goW">Start Session</span><span id="sessionClock">00:00</span></div>
       </div>
-      <div>
-        <label>Date</label>
-        <input type="date" id="wDate">
-      </div>
+      <div class="arrow" id="goA">▶</div>
+    </button>
 
-      <div style="display:flex; flex-direction:column; gap:12px; margin-top:24px; margin-bottom:32px; padding-bottom:24px; border-bottom:1px solid var(--glass-border);">
-        <button class="btn-start-session" id="sessionToggleBtn" onclick="toggleSession()" style="margin:0;">▶ Start Session</button>
-        <button class="btn btn-ghost" id="restDayBtn" onclick="openRestDayModal()" style="width:100%; font-size:0.75rem; padding:12px; margin:0;">🛌 Log Rest Day</button>
+    <div class="session-meta" id="sessionBar">
+      <div class="sm-main">
+        <span>Started <b id="sessionStartLabel">—</b></span>
+        <span id="sessionVolDisplay">0 kg</span>
+        <span class="autosave" id="autosaveIndicator">✓ Saved</span>
       </div>
+      <button class="sm-cancel" onclick="cancelSession()">✕ Cancel</button>
+      <div class="last-session-bar" id="lastSessionBar"></div>
+    </div>
 
-      <label style="margin-top: 8px;">Exercises</label>
+    <div class="chips" id="routineChips"></div>
+
+    <div class="opt-row">
+      <label class="opt-l" for="wDate">Date</label>
+      <input type="date" id="wDate" class="pill-date">
+    </div>
+    <div class="custom-name" id="customNameRow" style="display:none;">
+      <input type="text" id="wName" placeholder="Name this workout, e.g. Push Day" list="workout-name-db" autocomplete="off" oninput="onWorkoutNameInput()">
+      <datalist id="workout-name-db"></datalist>
+    </div>
+
+    <div class="ex-wrap">
+      <div class="h">Exercises <a href="#" onclick="addExerciseBlock(); return false;">+ Add</a></div>
       <div id="exercisesList"></div>
-      <button class="btn-add-exercise" onclick="addExerciseBlock()">+ Add Exercise</button>
-
-      <div>
-        <label>Notes</label>
-        <textarea id="wNotes" placeholder="How did it feel? Any PRs?" style="margin-bottom: 0;"></textarea>
+      <div class="rest-wrap">
+        <div class="h">Rest timer</div>
+        <div class="rest">
+          <button onclick="startTimer(60)">60s</button>
+          <button onclick="startTimer(90)">90s</button>
+          <button onclick="startTimer(120)">2:00</button>
+          <button onclick="startTimer(180)">3:00</button>
+        </div>
       </div>
+      <button class="addset addex" onclick="addExerciseBlock()">+ Add exercise</button>
     </div>
 
-    <div class="card glass-panel" id="recoveryFormCard" style="border-color: rgba(127, 174, 110, 0.2);">
-      <div class="card-title" style="color: var(--green); margin-bottom: 24px;">Daily Status</div>
-      
-      <div class="checkin-grid">
-        <div class="glass-input-group">
-          <label>LOG DATE</label>
-          <input type="date" id="rDate">
-        </div>
-        <div class="glass-input-group">
-          <label>SLEEP HOURS</label>
-          <input type="number" inputmode="decimal" id="rSleep" placeholder="0.0" step="0.5">
-        </div>
-      </div>
-
-      <div class="checkin-grid">
-        <div class="glass-input-group">
-          <label>PROTEIN (g)</label>
-          <input type="number" inputmode="decimal" id="rProtein" placeholder="0">
-        </div>
-        <div class="glass-input-group">
-          <label>BODYWEIGHT (kg)</label>
-          <input type="number" inputmode="decimal" id="rBodyweight" placeholder="0.0" step="0.1">
-        </div>
-      </div>
-
-      <div class="checkin-grid">
-        <div class="glass-input-group" style="display: flex; justify-content: space-between; align-items: center;">
-          <label style="margin-bottom: 0;">ZINC INTAKE</label>
-          <label class="switch">
-            <input type="checkbox" id="rZinc">
-            <span class="slider-round"></span>
-          </label>
-        </div>
-        <div class="glass-input-group" style="display: flex; justify-content: space-between; align-items: center;">
-          <label style="margin-bottom: 0;">CREATINE</label>
-          <label class="switch">
-            <input type="checkbox" id="rCreatine">
-            <span class="slider-round"></span>
-          </label>
-        </div>
-      </div>
-
-      <div class="soreness-slider-container">
-        <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
-          <label style="margin-bottom: 0;">BODY SORENESS</label>
-          <span style="font-family: 'JetBrains Mono', monospace; color: var(--green); font-size: 0.9rem;">
-            <span id="sorenessVal">5</span>/10
-          </span>
-        </div>
-        <input type="range" id="rSoreness" min="1" max="10" value="5" oninput="document.getElementById('sorenessVal').innerText=this.value">
-      </div>
-      
-      <button class="btn btn-primary" 
-              style="background: linear-gradient(135deg, var(--green), #6a9c5e); color: var(--accent-text); font-weight: 700;" 
-              onclick="saveRecovery()">
-        SYNC RECOVERY DATA
-      </button>
+    <div class="h">Notes</div>
+    <div class="panel">
+      <textarea id="wNotes" placeholder="How did it feel? Any PRs?"></textarea>
     </div>
 
+    <div class="h">Daily check-in</div>
+    <div class="panel" id="recoveryFormCard">
+      <div class="stats in">
+        <label class="stat"><input class="n-in" type="number" inputmode="decimal" id="rSleep" placeholder="—" step="0.5"><span class="t">Sleep h</span></label>
+        <label class="stat"><input class="n-in" type="number" inputmode="decimal" id="rProtein" placeholder="—"><span class="t">Protein g</span></label>
+        <label class="stat"><input class="n-in" type="number" inputmode="decimal" id="rBodyweight" placeholder="—" step="0.1"><span class="t">BW kg</span></label>
+      </div>
+      <p class="note mt" id="checkinNote">Logging one a day turns on your readiness score.</p>
+      <button class="more-toggle" id="checkinMoreToggle" onclick="toggleCheckinMore()"><span>+ Soreness, supplements, date</span></button>
+      <div class="more-body" id="checkinMore" style="display:none;">
+        <div class="checkin-row"><span>Log date</span><input type="date" id="rDate"></div>
+        <div class="checkin-row"><span>Zinc</span><label class="switch"><input type="checkbox" id="rZinc"><span class="slider-round"></span></label></div>
+        <div class="checkin-row"><span>Creatine</span><label class="switch"><input type="checkbox" id="rCreatine"><span class="slider-round"></span></label></div>
+        <div class="soreness">
+          <div class="top-line"><span>Body soreness</span><b><span id="sorenessVal">5</span>/10</b></div>
+          <input type="range" id="rSoreness" min="1" max="10" value="5" oninput="document.getElementById('sorenessVal').textContent=this.value" aria-label="Body soreness">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="saveRecovery()">Save check-in</button>
+    </div>
   </div>
 
+  <!-- ═══════════════ HISTORY ═══════════════ -->
   <div class="view" id="view-history">
-    <div class="muscle-tabs" id="historySubTabs">
-      <button class="muscle-tab-btn active" id="historyTabBtn-workouts" onclick="switchHistorySubTab('workouts')">🏋️ Workouts</button>
-      <button class="muscle-tab-btn" id="historyTabBtn-recovery" onclick="switchHistorySubTab('recovery')">💤 Recovery</button>
+    <div class="chips" id="historySubTabs">
+      <button class="chip on" id="historyTabBtn-workouts" onclick="switchHistorySubTab('workouts')">Workouts</button>
+      <button class="chip" id="historyTabBtn-recovery" onclick="switchHistorySubTab('recovery')">Recovery</button>
     </div>
 
     <div id="historyPanel-workouts">
-      <div class="card glass-panel" style="padding:18px 24px; margin-bottom:16px;">
-        <input type="text" id="searchInput" placeholder="Search workouts…" style="margin-bottom:12px;" oninput="debouncedRenderHistory()">
-        <div class="history-controls">
-          <select id="historyMuscleFilter" onchange="renderHistory()" style="margin-bottom:0;flex:1;min-width:110px;font-size:0.78rem;padding:9px 10px;">
-            <option value="">All muscles</option>
-            <option>Chest</option><option>Back</option><option>Shoulders</option>
-            <option>Arms</option><option>Legs</option><option>Core</option>
-            <option>Full Body</option><option>Cardio</option>
-          </select>
-          <select id="historySortOrder" onchange="renderHistory()" style="margin-bottom:0;flex:1;min-width:110px;font-size:0.78rem;padding:9px 10px;">
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="volume">Highest volume</option>
-          </select>
-        </div>
-        <div class="history-controls" style="margin-top:8px;">
-          <select id="historyDateRange" onchange="onHistoryDateRangeChange()" style="margin-bottom:0;flex:1;min-width:110px;font-size:0.78rem;padding:9px 10px;">
-            <option value="all">All time</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-            <option value="365">Last year</option>
-            <option value="custom">Custom range…</option>
-          </select>
-        </div>
-        <div class="history-controls" id="historyCustomDateRange" style="display:none;margin-top:8px;">
-          <input type="date" id="historyDateFrom" onchange="renderHistory()" style="flex:1;min-width:110px;font-size:0.78rem;padding:9px 10px;margin-bottom:0;">
-          <input type="date" id="historyDateTo" onchange="renderHistory()" style="flex:1;min-width:110px;font-size:0.78rem;padding:9px 10px;margin-bottom:0;">
+      <div class="chips" id="historyMuscleChips">
+        <button class="chip on" data-muscle="" onclick="setHistoryMuscle(this)">All</button>
+        <button class="chip" data-muscle="Legs" onclick="setHistoryMuscle(this)">Legs</button>
+        <button class="chip" data-muscle="Chest" onclick="setHistoryMuscle(this)">Chest</button>
+        <button class="chip" data-muscle="Back" onclick="setHistoryMuscle(this)">Back</button>
+        <button class="chip" data-muscle="Arms" onclick="setHistoryMuscle(this)">Arms</button>
+        <button class="chip" data-muscle="Shoulders" onclick="setHistoryMuscle(this)">Shoulders</button>
+        <button class="chip" data-muscle="Core" onclick="setHistoryMuscle(this)">Core</button>
+        <button class="chip" data-muscle="Full Body" onclick="setHistoryMuscle(this)">Full Body</button>
+        <button class="chip" data-muscle="Cardio" onclick="setHistoryMuscle(this)">Cardio</button>
+      </div>
+      <select id="historyMuscleFilter" hidden>
+        <option value="">All muscles</option>
+        <option>Chest</option><option>Back</option><option>Shoulders</option>
+        <option>Arms</option><option>Legs</option><option>Core</option>
+        <option>Full Body</option><option>Cardio</option>
+      </select>
+
+      <div class="hist-tools">
+        <input type="search" id="searchInput" placeholder="Search workouts…" oninput="debouncedRenderHistory()" aria-label="Search workouts">
+        <button class="chip" id="historyFiltersBtn" onclick="toggleHistoryFilters()">Filters</button>
+      </div>
+      <div class="hist-filters" id="historyFilters">
+        <select id="historySortOrder" onchange="renderHistory()" aria-label="Sort order">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="volume">Highest volume</option>
+        </select>
+        <select id="historyDateRange" onchange="onHistoryDateRangeChange()" aria-label="Date range">
+          <option value="all">All time</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="365">Last year</option>
+          <option value="custom">Custom range…</option>
+        </select>
+        <div class="range" id="historyCustomDateRange">
+          <input type="date" id="historyDateFrom" onchange="renderHistory()" aria-label="From">
+          <input type="date" id="historyDateTo" onchange="renderHistory()" aria-label="To">
         </div>
       </div>
+
       <div id="historyList"></div>
     </div>
 
     <div id="historyPanel-recovery" style="display:none;">
-      <div class="card glass-panel" id="recoveryHistoryCard">
-        <div class="card-title" style="color:var(--green);">Recovery Log History</div>
+      <div class="h">Recovery log</div>
+      <div class="panel flush" id="recoveryHistoryCard">
         <div id="recoveryHistoryList"></div>
       </div>
     </div>
   </div>
 
+  <!-- ═══════════════ PROGRESS ═══════════════ -->
   <div class="view" id="view-progress">
 
-    <div class="card glass-panel" style="margin-bottom:24px;border-color:rgba(224,138,62,0.2);">
-      <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
-        <span>🏅 Achievements</span>
-        <span id="achievementsCount" style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--muted);"></span>
+    <section class="hero" id="progHero">
+      <div class="lbl" id="progLabel">Est. 1RM</div>
+      <div class="big"><span id="progBig">—</span><small>kg</small></div>
+      <div class="foot"><span id="progFootL">Log a workout to see your trend</span><span class="up" id="progFootR"></span></div>
+    </section>
+
+    <div class="panel card" id="strengthPanel">
+      <h4><span class="t-main">Strength over time</span><span id="strengthCount"></span></h4>
+      <p id="strengthSub">Best estimated 1RM each session</p>
+      <div class="sel-wrap"><select id="strengthExercisePicker" onchange="renderStrengthChart()" aria-label="Exercise"><option value="">Pick an exercise…</option></select></div>
+      <div class="skeleton skeleton-chart" id="strengthSkeleton"></div>
+      <div id="strengthContent" style="display:none;">
+        <div class="cw"><canvas id="strengthChart"></canvas></div>
       </div>
-      <div class="skeleton skeleton-chart" id="achievementsSkeleton" style="height:120px;"></div>
-      <div class="achievements-grid" id="achievementsGrid" style="display:none;"></div>
     </div>
 
-    <div class="section-label">🔎 Insights</div>
-
-    <div class="card glass-panel" style="margin-bottom:24px;">
-      <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
-        <span>This Month vs Last Month</span>
-        <button class="btn-icon" style="width:auto;height:auto;padding:6px 12px;margin:0;font-size:0.7rem;" onclick="shareProgress()" title="Share as image">📸 Share</button>
-      </div>
-      <div class="skeleton skeleton-card" id="periodComparisonSkeleton" style="height:160px;"></div>
-      <div id="periodComparisonList" style="display:none;"></div>
+    <div class="panel card" id="lastPanel">
+      <h4><span class="t-main">Last 5 sessions</span></h4>
+      <p id="lastSub">Volume per workout</p>
+      <div class="cw s"><canvas id="lastChart"></canvas></div>
     </div>
 
-    <div class="card glass-panel" style="margin-bottom:24px;border-color:rgba(255,179,71,0.2);">
-      <div class="card-title" style="color:var(--warning);">⚠️ Plateau Watch</div>
-      <div class="skeleton skeleton-card" id="stagnationSkeleton" style="height:70px;"></div>
-      <div id="stagnationEmpty" style="display:none;color:var(--muted);font-size:0.82rem;text-align:center;padding:12px 0;">No plateaus detected. Keep it up 💪</div>
+    <div class="panel card">
+      <h4><span class="t-main">Personal records</span></h4>
+      <div class="skeleton skeleton-chart" id="prSkeleton"></div>
+      <div id="prContent" style="display:none;">
+        <div class="chips" id="prMuscleTabs"></div>
+        <div id="prGrid"></div>
+      </div>
+    </div>
+
+    <div class="panel card">
+      <h4><span class="t-main">Plateau watch</span><span class="neg" id="stagnationCount"></span></h4>
+      <div class="skeleton skeleton-chart" id="stagnationSkeleton"></div>
+      <div class="empty-inline" id="stagnationEmpty" style="display:none;">No plateaus detected. Keep it up.</div>
       <div id="stagnationList"></div>
     </div>
 
-    <div class="section-label">📋 Overview</div>
-
-    <div class="card glass-panel" style="margin-bottom:24px;">
-      <div class="card-title">Training Consistency</div>
-      <p style="font-size: 0.7rem; color: var(--muted); margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em;">Intensity based on total daily volume (Last 90 Days)</p>
-
-      <div class="skeleton skeleton-chart" id="heatmapSkeleton"></div>
-      <div class="heatmap-container" id="heatmapContainer" style="display:none;">
-        <div class="heatmap-grid" id="volumeHeatmap">
-          </div>
-        <div class="heatmap-labels">
-          <span>90 Days Ago</span>
-          <span>Today</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="card glass-panel" style="margin-bottom:24px;">
-      <div class="card-title">Personal Records</div>
-      <div class="skeleton skeleton-chart" id="prSkeleton" style="height:160px;"></div>
-      <div id="prContent" style="display:none;">
-        <div class="muscle-tabs" id="prMuscleTabs"></div>
-        <div class="pr-grid" id="prGrid"></div>
-      </div>
+    <div class="panel card">
+      <h4><span class="t-main">Badges</span><span class="ink" id="achievementsCount"></span></h4>
+      <div class="skeleton skeleton-chart" id="achievementsSkeleton"></div>
+      <div class="badges" id="badgesTop"></div>
+      <button class="sub-toggle" id="achievementsToggle" onclick="toggleAllBadges()"><span>All badges</span></button>
+      <div class="achievements-grid" id="achievementsGrid" style="display:none;"></div>
     </div>
 
     <button class="progress-section-toggle" id="detailedChartsToggle" onclick="toggleDetailedCharts()">
-      <span>📊 Detailed Charts</span>
+      <span>More charts &amp; insights</span>
       <span class="progress-section-chevron" id="detailedChartsChevron">▾</span>
     </button>
 
     <div id="detailedChartsSection" style="display:none;">
-
-      <div class="card glass-panel">
-        <div class="card-title">Nutritional Consistency</div>
-        <div class="nutrition-stats-grid" id="nutritionStats">
-          </div>
-        
-        <label style="margin-top: 20px; font-size: 0.6rem;">Last 7 Days Supplement Consistency</label>
-        <div id="stackHeatmap" style="display: flex; gap: 6px; margin-top: 8px;">
-          </div>
+      <div class="panel card">
+        <h4><span class="t-main">This month vs last</span><button class="btn btn-ghost btn-sm btn-mini" onclick="shareProgress()" title="Share as image">Share</button></h4>
+        <div class="skeleton skeleton-chart" id="periodComparisonSkeleton"></div>
+        <div id="periodComparisonList" style="display:none;"></div>
       </div>
 
-      <div class="card glass-panel">
-        <div class="card-title">Muscle Group Distribution</div>
-        <div class="skeleton skeleton-chart" id="radarSkeleton"></div>
-        <div class="radar-container" id="radarContainer" style="display:none;">
-          <canvas id="muscleRadarChart"></canvas>
+      <div class="panel card">
+        <h4><span class="t-main">Training consistency</span></h4>
+        <p>Intensity by daily volume, last 90 days</p>
+        <div class="skeleton skeleton-chart" id="heatmapSkeleton"></div>
+        <div class="heatmap-container" id="heatmapContainer" style="display:none;">
+          <div class="heatmap-grid" id="volumeHeatmap"></div>
+          <div class="heatmap-labels"><span>90 days ago</span><span>Today</span></div>
         </div>
       </div>
 
-      <div class="card glass-panel chart-container-glass">
-        <div class="card-title">Strength Over Time</div>
-        <div class="skeleton skeleton-chart" id="strengthSkeleton"></div>
-        <div id="strengthContent" style="display:none;">
-          <div class="strength-exercise-picker">
-            <select id="strengthExercisePicker" onchange="renderStrengthChart()" style="margin-bottom:0;font-size:0.82rem;">
-              <option value="">Pick an exercise…</option>
-            </select>
-          </div>
-          <div class="chart-wrap">
-            <canvas id="strengthChart" style="max-height:200px;"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <div class="card glass-panel chart-container-glass">
-        <div class="card-title">Bodyweight Trend</div>
-        <div class="skeleton skeleton-chart" id="bwSkeleton" style="height:180px;"></div>
-        <div class="bw-chart-wrap glass-panel" id="bwChartWrap" style="padding:16px;display:none;">
-          <canvas id="bwChart" style="max-height:180px;"></canvas>
-        </div>
-      </div>
-
-      <div class="card glass-panel chart-container-glass">
-        <div class="card-title">Volume by Muscle Group</div>
+      <div class="panel card chart-container-glass">
+        <h4><span class="t-main">Volume by muscle</span></h4>
         <div class="skeleton skeleton-chart" id="volumeChartSkeleton"></div>
         <div id="volumeChartContent" style="display:none;">
-          <div class="legend-overlay" id="chartLegend"></div>
-
           <div class="chart-controls">
-            <button class="chart-btn active" onclick="setChartRange('4w', this)">4 Weeks</button>
-            <button class="chart-btn" onclick="setChartRange('3m', this)">3 Months</button>
+            <button class="chart-btn active" onclick="setChartRange('4w', this)">4 weeks</button>
+            <button class="chart-btn" onclick="setChartRange('3m', this)">3 months</button>
           </div>
-
-          <div class="chart-controls" id="chartMuscleFilter" style="margin-top:-8px;margin-bottom:16px;"></div>
-
-          <div class="chart-wrap">
-            <canvas id="volumeChart"></canvas>
-          </div>
+          <div class="chart-controls" id="chartMuscleFilter"></div>
+          <div class="legend-overlay" id="chartLegend"></div>
+          <div class="cw l"><canvas id="volumeChart"></canvas></div>
         </div>
       </div>
 
+      <div class="panel card">
+        <h4><span class="t-main">Muscle distribution</span></h4>
+        <div class="skeleton skeleton-chart" id="radarSkeleton"></div>
+        <div id="radarContainer" style="display:none;"><div class="cw l"><canvas id="muscleRadarChart"></canvas></div></div>
+      </div>
+
+      <div class="panel card">
+        <h4><span class="t-main">Bodyweight</span></h4>
+        <div class="skeleton skeleton-chart" id="bwSkeleton"></div>
+        <div id="bwChartWrap" style="display:none;"><div class="cw"><canvas id="bwChart"></canvas></div></div>
+      </div>
+
+      <div class="panel card">
+        <h4><span class="t-main">Nutrition consistency</span></h4>
+        <div class="nutrition-stats-grid" id="nutritionStats"></div>
+        <span class="fld-l lg">Last 7 days, supplements</span>
+        <div class="stack-heat" id="stackHeatmap"></div>
+      </div>
     </div>
   </div>
 
+  <!-- ═══════════════ SETTINGS ═══════════════ -->
   <div class="view" id="view-settings">
-
-    <div class="card glass-panel" style="border-color:rgba(224,138,62,0.2);">
-      <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
-        <span>📖 Help & Tutorial</span>
-      </div>
-      <p style="font-size:0.85rem;color:var(--text);opacity:0.8;margin-bottom:14px;">A quick walkthrough of every feature: logging, recovery, readiness, achievements, reminders, and more.</p>
-      <button class="btn btn-primary" style="width:100%;" onclick="openTutorial()">Open Tutorial</button>
+    <div class="h">Account</div>
+    <div class="panel flush">
+      <div class="row"><div><span class="email" id="currentUserEmail">Loading…</span><small>Synced to cloud</small></div><button class="tag" onclick="handleLogout()">Log out</button></div>
     </div>
 
-    <div class="section-label">👤 Account</div>
-
-    <div class="card glass-panel">
-      <div class="card-title" style="color:var(--accent);">Account</div>
-      
-      <div style="background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; padding: 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 12px;">
-        <div style="background: rgba(224,138,62,0.1); color: var(--accent); width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">
-          👤
+    <div class="h">Training</div>
+    <div class="panel flush">
+      <div class="row"><div>Weekly volume target<small id="weeklyTargetHint">No target set</small></div><input class="target-in" type="number" inputmode="decimal" id="weeklyTargetInput" placeholder="Set" min="0" step="500" onchange="saveWeeklyTarget()" onkeydown="if(event.key==='Enter')this.blur()" aria-label="Weekly volume target in kg"></div>
+      <div class="row"><div>Workout reminders<small>Nudge on training days</small></div><label class="switch"><input type="checkbox" id="remindersToggle" onchange="onRemindersToggle(this.checked)" aria-label="Workout reminders"><span class="slider-round"></span></label></div>
+      <div class="row col">
+        <div class="rl">Usual training days</div>
+        <div class="day-picker" id="trainingDayPicker">
+          <button type="button" class="day-pill" data-day="1" title="Monday" onclick="toggleTrainingDay(this)">M</button>
+          <button type="button" class="day-pill" data-day="2" title="Tuesday" onclick="toggleTrainingDay(this)">T</button>
+          <button type="button" class="day-pill" data-day="3" title="Wednesday" onclick="toggleTrainingDay(this)">W</button>
+          <button type="button" class="day-pill" data-day="4" title="Thursday" onclick="toggleTrainingDay(this)">T</button>
+          <button type="button" class="day-pill" data-day="5" title="Friday" onclick="toggleTrainingDay(this)">F</button>
+          <button type="button" class="day-pill" data-day="6" title="Saturday" onclick="toggleTrainingDay(this)">S</button>
+          <button type="button" class="day-pill" data-day="0" title="Sunday" onclick="toggleTrainingDay(this)">S</button>
         </div>
-        <div>
-          <div style="font-family:'JetBrains Mono',monospace; font-size:0.65rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:4px;">Logged in as</div>
-          <div id="currentUserEmail" style="font-size:0.95rem; color:var(--text); font-weight:500;">Loading...</div>
-        </div>
-      </div>
-
-      <button class="btn btn-ghost" style="width:100%; border-color: rgba(193,84,74,0.3); color: var(--red);" onclick="handleLogout()">🚪 Log Out</button>
-    </div>
-
-    <div class="section-label">⚙️ Preferences</div>
-
-    <div class="card glass-panel">
-      <div class="card-title">Appearance</div>
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;">
-        <div>
-          <div style="font-size:0.9rem;color:var(--text);">Light Mode</div>
-          <div style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:var(--muted);margin-top:2px;">Switch between dark and light theme</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="lightModeToggle" onchange="toggleLightMode(this.checked)">
-          <span class="slider-round"></span>
-        </label>
+        <div class="hint" id="remindersHint">Tap Save after changing days or the reminder switch. On iOS, install CtrlSet to your home screen first (16.4+).</div>
+        <button class="btn btn-sm btn-primary" onclick="saveReminderSettings()">Save reminders</button>
       </div>
     </div>
 
-    <div class="card glass-panel">
-      <div class="card-title">Weekly Volume Target</div>
-      <p style="font-size:0.85rem;color:var(--text);opacity:0.8;margin-bottom:14px;">Set a weekly volume target (kg) to track on the Log tab.</p>
-      <div style="display:flex;gap:10px;align-items:center;">
-        <input type="number" inputmode="decimal" id="weeklyTargetInput" placeholder="e.g. 10000" style="margin-bottom:0;flex:1;" min="0" step="500">
-        <button class="btn btn-primary" style="width:auto;padding:10px 18px;white-space:nowrap;" onclick="saveWeeklyTarget()">Save</button>
-      </div>
-      <div id="weeklyTargetHint" style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:var(--muted);margin-top:8px;"></div>
+    <div class="h">App</div>
+    <div class="panel flush">
+      <div class="row"><div>Light mode</div><label class="switch"><input type="checkbox" id="lightModeToggle" onchange="toggleLightMode(this.checked)" aria-label="Light mode"><span class="slider-round"></span></label></div>
+      <button class="row" onclick="openModal('exerciseDbModal')"><div>Exercise database<small id="exDbSummary">Add, rename and flag exercises</small></div><span class="arr">→</span></button>
+      <button class="row" onclick="openModal('backupModal')"><div>Export backup<small>JSON or CSV</small></div><span class="arr">→</span></button>
+      <button class="row" onclick="openTutorial()"><div>How CtrlSet works</div><span class="arr">→</span></button>
     </div>
-
-    <div class="card glass-panel">
-      <div class="card-title">Workout Reminders</div>
-      <p style="font-size:0.85rem;color:var(--text);opacity:0.8;margin-bottom:14px;">Get a notification on your usual training days if you haven't logged a workout yet, even if CtrlSet is fully closed. On iOS, this requires installing CtrlSet to your home screen first (iOS 16.4+).</p>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;margin-bottom:14px;">
-        <div style="font-size:0.9rem;color:var(--text);">Enable Reminders</div>
-        <label class="switch">
-          <input type="checkbox" id="remindersToggle" onchange="onRemindersToggle(this.checked)">
-          <span class="slider-round"></span>
-        </label>
-      </div>
-
-      <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Usual Training Days</div>
-      <div class="day-picker" id="trainingDayPicker">
-        <button type="button" class="day-pill" data-day="0" onclick="toggleTrainingDay(this)">Sun</button>
-        <button type="button" class="day-pill" data-day="1" onclick="toggleTrainingDay(this)">Mon</button>
-        <button type="button" class="day-pill" data-day="2" onclick="toggleTrainingDay(this)">Tue</button>
-        <button type="button" class="day-pill" data-day="3" onclick="toggleTrainingDay(this)">Wed</button>
-        <button type="button" class="day-pill" data-day="4" onclick="toggleTrainingDay(this)">Thu</button>
-        <button type="button" class="day-pill" data-day="5" onclick="toggleTrainingDay(this)">Fri</button>
-        <button type="button" class="day-pill" data-day="6" onclick="toggleTrainingDay(this)">Sat</button>
-      </div>
-      <button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="saveReminderSettings()">Save Reminder Settings</button>
-      <div id="remindersHint" style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:var(--muted);margin-top:8px;"></div>
-    </div>
-
-    <div class="section-label">🏋️ Exercises</div>
-
-    <div class="card glass-panel">
-      <div class="card-title">Exercise Database</div>
-      <p style="font-size:0.85rem; color:var(--text); opacity:0.8; margin-bottom:16px;">Manage the exercises that appear in the autocomplete dropdown.</p>
-      
-      <div style="display:grid; grid-template-columns:1fr 130px auto; gap:8px; margin-bottom:16px;">
-        <input type="text" id="newExerciseInput" placeholder="Exercise name…" style="margin-bottom:0;">
-        <select id="newExerciseMuscle" style="margin-bottom:0;">
-          <option value="">Muscle…</option>
-          <option>Chest</option><option>Back</option><option>Shoulders</option>
-          <option>Arms</option><option>Legs</option><option>Core</option>
-          <option>Full Body</option><option>Cardio</option>
-        </select>
-        <button class="btn btn-primary" style="width:auto; padding:10px 18px; white-space:nowrap;" onclick="addCustomExercise()">Add</button>
-      </div>
-
-      <div id="settingsExerciseList" style="max-height: 360px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; background: rgba(0,0,0,0.2); padding: 4px 6px; box-shadow: inset 0 2px 5px rgba(0,0,0,0.2);">
-      </div>
-      
-      <button class="btn btn-ghost" style="width:100%; margin-top:20px; font-size: 0.75rem; padding: 12px;" onclick="restoreDefaultExercises()">↺ Restore Default List</button>
-    </div>
-
-    <div class="section-label">💾 Data</div>
-
-    <div class="card glass-panel">
-      <div class="card-title">Data & Backup</div>
-      <p style="font-size:0.85rem; color:var(--text); opacity:0.8; margin-bottom:16px;">Export your workout logs to keep them safe, or import an existing backup.</p>
-      
-      <button class="btn btn-ghost" style="width:100%; margin-bottom:12px;" onclick="exportJSON()">⬇️ Export JSON Backup</button>
-      <button class="btn btn-ghost" style="width:100%; margin-bottom:28px;" onclick="exportCSV()">📊 Export as CSV Data</button>
-
-      <label>Restore from JSON Backup</label>
-      <input type="file" id="importFile" accept=".json" style="padding: 10px; margin-bottom: 12px;">
-      <button class="btn btn-ghost" style="width:100%; margin-bottom:36px;" onclick="importJSON()">⬆️ Import Backup</button>
-
-      <div class="card-title" style="color:var(--red); border-color:rgba(193,84,74,0.3);">Danger Zone</div>
-      <p style="font-size:0.85rem; color:var(--text); opacity:0.8; margin-bottom:16px;">This will permanently delete all your workout data. Be sure to export a backup first.</p>
-      <button class="btn btn-danger" style="width:100%; padding: 14px;" onclick="clearAllData()">🗑️ Delete All Data</button>
-    </div>
+    <button class="danger" onclick="clearAllData()">Delete all data</button>
   </div>
 </div>
 
-<div id="share-container">
-  <div id="share-node" class="share-card"></div>
-</div>
+<!-- bottom tab bar (outside the scaled app container so it stays pinned) -->
+<nav class="tabs" id="nav" aria-label="Main">
+  <button class="tab active" onclick="switchTab('log', this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/></svg>Log</button>
+  <button class="tab" onclick="switchTab('history', this)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>History</button>
+  <button class="tab" onclick="switchTab('progress', this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l5-6 4 3 7-9"/><path d="M15 7h5v5"/></svg>Progress</button>
+  <button class="tab" onclick="switchTab('settings', this)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
+</nav>
 
-<!-- ── SESSION RECAP OVERLAY ── -->
+<div id="share-container"><div id="share-node" class="share-card"></div></div>
+
+<!-- ── SESSION RECAP ── -->
 <div class="recap-overlay" id="recapOverlay">
   <div class="recap-inner">
     <div class="recap-hero">
-      <div style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;">Session Complete</div>
+      <div class="recap-kick">Session complete</div>
       <div class="recap-title" id="recapWorkoutName">Push Day</div>
       <div class="recap-subtitle" id="recapDate"></div>
     </div>
-
     <div class="recap-stats" id="recapStats"></div>
-
-    <div class="card glass-panel" style="margin-bottom:24px;">
-      <div class="card-title">Exercises</div>
-      <div style="width: 100%; overflow-x: auto;">
+    <div class="panel card">
+      <h4><span class="t-main">Exercises</span></h4>
+      <div class="table-scroll">
         <table class="recap-exercise-table" id="recapTable">
-          <thead><tr><th>Exercise</th><th>Muscle</th><th>Sets</th><th>Reps</th><th>Wt(kg)</th><th>Vol(kg)</th><th>1RM(kg)</th></tr></thead>
+          <thead><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Kg</th><th>Vol</th><th>1RM</th></tr></thead>
           <tbody id="recapTableBody"></tbody>
         </table>
       </div>
     </div>
-
-    <div id="recapNotes" style="display:none;" class="card glass-panel" style="margin-bottom:24px;">
-      <div class="card-title">Notes</div>
-      <p id="recapNotesText" style="font-size:0.9rem;color:var(--text);opacity:0.8;font-style:italic;line-height:1.6;"></p>
+    <div class="panel card" id="recapNotes" style="display:none;">
+      <h4><span class="t-main">Notes</span></h4>
+      <p class="note-box" id="recapNotesText"></p>
     </div>
-
-    <div style="display:flex;gap:12px;">
-      <button class="btn btn-primary" style="flex:1;" onclick="closeRecap()">Done ✓</button>
-      <button class="btn btn-ghost" style="flex:1;" onclick="closeRecapAndGoHistory()">View in History</button>
+    <div class="recap-actions">
+      <button class="btn btn-primary" onclick="closeRecap()">Done</button>
+      <button class="btn btn-ghost" onclick="closeRecapAndGoHistory()">View in History</button>
     </div>
   </div>
 </div>
 
-<!-- ── AUTHENTICATION & WELCOME OVERLAY ── -->
-<div class="modal-overlay active" id="authOverlay" style="z-index: 9999; background: rgba(5,5,5,0.9);">
-  <div class="auth-modal" style="position: relative; overflow: hidden;">
-    
-    <!-- ========================================== -->
-    <!-- VIEW 1: THE WELCOME SCREEN                 -->
-    <!-- ========================================== -->
+<!-- ── AUTH ── -->
+<div class="modal-overlay active" id="authOverlay">
+  <div class="auth-modal">
     <div id="authWelcomeView" class="fade-view active-view">
-      <div style="font-size: 3.5rem; margin-bottom: 10px;">🏋️‍♂️</div>
-      <div class="logo" style="margin-bottom: 8px; font-size: 2.8rem;">Ctrl<span>Set</span></div>
-      <p style="font-size: 1rem; color: var(--text); font-weight: 500; margin-bottom: 8px;">Track heavy. Lift heavier.</p>
-      <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 40px; line-height: 1.5;">Your personal lifting ledger, <br>synced seamlessly to the cloud.</p>
-      
-      <button class="btn btn-auth btn-auth-primary" onclick="switchAuthView('signup')">Get Started</button>
-      <button class="btn btn-ghost" onclick="switchAuthView('login')" style="width: 100%; border-radius: 12px; padding: 14px; margin-top: 8px;">I already have an account</button>
+      <div class="auth-logo">CTRL<span>SET</span></div>
+      <div class="auth-tag">Track heavy. Lift heavier.</div>
+      <p class="auth-sub">Your personal lifting ledger,<br>synced to the cloud.</p>
+      <button class="btn btn-primary btn-auth" onclick="switchAuthView('signup')">Get started</button>
+      <button class="btn btn-ghost btn-auth" onclick="switchAuthView('login')">I already have an account</button>
     </div>
 
-    <!-- ========================================== -->
-    <!-- VIEW 2: THE FORM SCREEN (Hidden initially) -->
-    <!-- ========================================== -->
-    <div id="authFormView" class="fade-view" style="display: none;">
-      
-      <!-- Back Button -->
-      <div style="text-align: left; margin-bottom: 20px;">
-        <button onclick="switchAuthView('welcome')" style="background:none; border:none; color:var(--muted); font-size:0.9rem; cursor:pointer; padding: 5px 0;">← Back</button>
-      </div>
-
-      <!-- Smaller Branding for Form -->
-      <div class="logo" style="margin-bottom: 4px; font-size: 1.8rem;">Ctrl<span>Set</span></div>
-      <p id="authFormSubtitle" style="font-family:'JetBrains Mono',monospace; font-size:0.75rem; color:var(--muted); margin-bottom: 24px; letter-spacing:0.1em; text-transform:uppercase;">Sign In to Continue</p>
-      
-      <!-- Email Input -->
+    <div id="authFormView" class="fade-view" style="display:none;">
+      <button class="auth-back" onclick="switchAuthView('welcome')">← Back</button>
+      <div class="auth-logo sm">CTRL<span>SET</span></div>
+      <p class="auth-kick" id="authFormSubtitle">Sign in to continue</p>
       <div class="input-group">
-        <input type="email" id="authEmail" placeholder=" "> 
-        <label for="authEmail">Email Address</label>
+        <input type="email" id="authEmail" placeholder=" " autocomplete="email">
+        <label for="authEmail">Email address</label>
       </div>
-      
-      <!-- Password Input (With Safe Toggle) -->
       <div class="input-group">
-        <input type="password" id="authPassword" placeholder=" " style="padding-right: 45px;">
+        <input type="password" id="authPassword" placeholder=" " autocomplete="current-password">
         <label for="authPassword">Password</label>
-        <span class="password-toggle-icon" id="togglePasswordVisibility" onclick="togglePassword()">👁️</span>
+        <span class="password-toggle-icon" id="togglePasswordVisibility" onclick="togglePassword()" role="button" aria-label="Show or hide password">SHOW</span>
       </div>
-      
-      <!-- Action Button -->
-      <div style="margin-top: 24px;">
-        <button id="authSubmitBtn" class="btn btn-auth btn-auth-primary" onclick="handleLogin()">Sign In</button>
-      </div>
-      
-      <div id="authError" style="color: var(--red); background: rgba(193, 84, 74, 0.1); padding: 10px; border-radius: 8px; font-size: 0.85rem; margin-top: 16px; display: none; border: 1px solid rgba(193, 84, 74, 0.2);"></div>
+      <button id="authSubmitBtn" class="btn btn-primary btn-auth" onclick="handleLogin()">Sign in</button>
+      <div class="auth-error" id="authError" style="display:none;"></div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- VIEW 3: THE SUCCESS SCREEN                 -->
-    <!-- ========================================== -->
-    <div id="authSuccessContainer" class="fade-view" style="display: none; padding: 20px 0;">
-      <div style="font-size: 4rem; margin-bottom: 16px; line-height: 1; animation: bounceIn 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);">✉️</div>
-      
-      <!-- Match the new branding -->
-      <div style="font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: bold; color: var(--accent); letter-spacing: 0.05em; margin-bottom: 12px; text-transform: uppercase;">
-        Check Your Email
-      </div>
-      
-      <p style="font-size: 0.95rem; color: var(--muted); margin-bottom: 32px; line-height: 1.6;">
-        We sent a confirmation link to <br>
-        <strong id="sentEmailAddress" style="color: var(--text); font-size: 1.1rem;"></strong><br><br>
-        Click the link to activate your ledger.
-      </p>
-      
-      <!-- Uses the existing switchAuthView function to go back -->
-      <button class="btn btn-ghost" style="width: 100%; border-radius: 12px; padding: 14px;" onclick="switchAuthView('welcome')">Back to Start</button>
+    <div id="authSuccessContainer" class="fade-view" style="display:none;">
+      <div class="auth-mail-ico">✉</div>
+      <div class="auth-mail">Check your email</div>
+      <p class="auth-sub">We sent a confirmation link to<br><strong id="sentEmailAddress"></strong><br><br>Open it to activate your ledger.</p>
+      <button class="btn btn-ghost btn-auth" onclick="switchAuthView('welcome')">Back to start</button>
     </div>
-
   </div>
 </div>
 
-<!-- ── HISTORY WORKOUT MODAL ── -->
+<!-- ── WORKOUT DETAIL ── -->
 <div class="modal-overlay" id="viewWorkoutModal">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title" id="viewWName">Workout Details</div>
-      <button class="modal-close" onclick="closeModal('viewWorkoutModal')">✕</button>
+      <div class="modal-title" id="viewWName">Workout details</div>
+      <button class="modal-close" onclick="closeModal('viewWorkoutModal')" aria-label="Close">✕</button>
     </div>
-    
-    <div style="margin-bottom: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--muted);">
-      <span id="viewWDate"></span> • <span id="viewWDuration"></span> min • <span id="viewWVolume"></span> kg
-    </div>
-
-    <div style="width: 100%; overflow-x: auto;">
-      <table class="exercise-table" style="width: 100%; min-width: 450px; margin-bottom: 20px;">
-        <thead>
-          <tr><th>Exercise</th><th>Muscle</th><th>Sets</th><th>Reps</th><th>Wt</th><th>Vol</th><th>1RM</th></tr>
-        </thead>
+    <div class="modal-meta"><span id="viewWDate"></span> · <span id="viewWDuration"></span> min · <b><span id="viewWVolume"></span> kg</b></div>
+    <div class="table-scroll">
+      <table class="exercise-table">
+        <thead><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Kg</th><th>Vol</th><th>1RM</th></tr></thead>
         <tbody id="viewWExercises"></tbody>
       </table>
     </div>
-
-    <div id="viewWNotesContainer" style="display: none; margin-bottom: 20px;">
-      <label>Notes</label>
-      <p id="viewWNotes" style="font-size:0.85rem;color:var(--text);opacity:0.8;font-style:italic;"></p>
+    <div id="viewWNotesContainer" style="display:none;">
+      <span class="fld-l">Notes</span>
+      <p class="note-box" id="viewWNotes"></p>
     </div>
-
-    <div style="display:flex; gap:10px; border-top:1px solid rgba(255,255,255,0.08); padding-top:20px;">
-      <button class="btn-share" id="viewBtnEdit">✏️ Edit</button>
-      <button class="btn-share" id="viewBtnShare">📸 Save Image</button>
+    <div class="modal-actions">
+      <button class="btn-share" id="viewBtnEdit">Edit</button>
+      <button class="btn-share" id="viewBtnShare">Save image</button>
       <button class="delete-workout" id="viewBtnDelete">Delete</button>
     </div>
   </div>
 </div>
 
-<!-- ── EDIT WORKOUT MODAL ── -->
+<!-- ── EDIT WORKOUT ── -->
 <div class="modal-overlay" id="editWorkoutModal">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title">Edit Workout</div>
-      <button class="modal-close" onclick="closeModal('editWorkoutModal')">✕</button>
+      <div class="modal-title">Edit workout</div>
+      <button class="modal-close" onclick="closeModal('editWorkoutModal')" aria-label="Close">✕</button>
     </div>
     <div class="form-row-2">
-      <div>
-        <label>Workout Name</label>
-        <input type="text" id="editWName" placeholder="e.g. Push Day">
-      </div>
-      <div>
-        <label>Date</label>
-        <input type="date" id="editWDate">
-      </div>
+      <div><span class="fld-l">Name</span><input type="text" id="editWName" placeholder="e.g. Push Day"></div>
+      <div><span class="fld-l">Date</span><input type="date" id="editWDate"></div>
     </div>
-    <div>
-      <label>Duration (minutes)</label>
-      <input type="number" inputmode="decimal" id="editWDuration" placeholder="60" min="1">
-    </div>
-    <label style="margin-top:4px;">Exercises</label>
-    <div class="exercises-list" id="editExercisesList"></div>
-    <button class="btn-add-exercise" onclick="addEditExerciseBlock()">+ Add Exercise Block</button>
-    <div>
-      <label>Notes</label>
-      <textarea id="editWNotes" placeholder="How did it feel?"></textarea>
-    </div>
-    <button class="btn btn-primary" onclick="saveEditedWorkout()">Save Changes</button>
+    <span class="fld-l">Duration (minutes)</span>
+    <input type="number" inputmode="decimal" id="editWDuration" placeholder="60" min="1">
+    <span class="fld-l">Exercises</span>
+    <div id="editExercisesList"></div>
+    <button class="addset" onclick="addEditExerciseBlock()">+ Add exercise</button>
+    <span class="fld-l">Notes</span>
+    <textarea id="editWNotes" placeholder="How did it feel?"></textarea>
+    <button class="btn btn-primary" onclick="saveEditedWorkout()">Save changes</button>
   </div>
 </div>
 
-<!-- ── EDIT RECOVERY MODAL ── -->
+<!-- ── EDIT RECOVERY ── -->
 <div class="modal-overlay" id="editRecoveryModal">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title" style="color:var(--green);">Edit Recovery Log</div>
-      <button class="modal-close" onclick="closeModal('editRecoveryModal')">✕</button>
+      <div class="modal-title">Edit check-in</div>
+      <button class="modal-close" onclick="closeModal('editRecoveryModal')" aria-label="Close">✕</button>
     </div>
-    <div class="checkin-grid">
-      <div class="glass-input-group">
-        <label>LOG DATE</label>
-        <input type="date" id="editRDate">
-      </div>
-      <div class="glass-input-group">
-        <label>SLEEP HOURS</label>
-        <input type="number" inputmode="decimal" id="editRSleep" placeholder="0.0" step="0.5">
-      </div>
+    <div class="stats in">
+      <label class="stat"><input class="n-in" type="number" inputmode="decimal" id="editRSleep" placeholder="—" step="0.5"><span class="t">Sleep h</span></label>
+      <label class="stat"><input class="n-in" type="number" inputmode="decimal" id="editRProtein" placeholder="—"><span class="t">Protein g</span></label>
+      <label class="stat"><input class="n-in" type="number" inputmode="decimal" id="editRBodyweight" placeholder="—" step="0.1"><span class="t">BW kg</span></label>
     </div>
-    <div class="checkin-grid">
-      <div class="glass-input-group">
-        <label>PROTEIN (g)</label>
-        <input type="number" inputmode="decimal" id="editRProtein" placeholder="0">
-      </div>
-      <div class="glass-input-group">
-        <label>BODYWEIGHT (kg)</label>
-        <input type="number" inputmode="decimal" id="editRBodyweight" placeholder="0.0" step="0.1">
-      </div>
+    <div class="checkin-row"><span>Log date</span><input type="date" id="editRDate"></div>
+    <div class="checkin-row"><span>Zinc</span><label class="switch"><input type="checkbox" id="editRZinc"><span class="slider-round"></span></label></div>
+    <div class="checkin-row"><span>Creatine</span><label class="switch"><input type="checkbox" id="editRCreatine"><span class="slider-round"></span></label></div>
+    <div class="soreness">
+      <div class="top-line"><span>Body soreness</span><b><span id="editSorenessVal">5</span>/10</b></div>
+      <input type="range" id="editRSoreness" min="1" max="10" value="5" oninput="document.getElementById('editSorenessVal').textContent=this.value" aria-label="Body soreness">
     </div>
-    <div class="checkin-grid">
-      <div class="glass-input-group" style="display:flex;justify-content:space-between;align-items:center;">
-        <label style="margin-bottom:0;">ZINC INTAKE</label>
-        <label class="switch"><input type="checkbox" id="editRZinc"><span class="slider-round"></span></label>
-      </div>
-      <div class="glass-input-group" style="display:flex;justify-content:space-between;align-items:center;">
-        <label style="margin-bottom:0;">CREATINE</label>
-        <label class="switch"><input type="checkbox" id="editRCreatine"><span class="slider-round"></span></label>
-      </div>
-    </div>
-    <div class="soreness-slider-container" style="margin-top:4px;">
-      <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
-        <label style="margin-bottom:0;">BODY SORENESS</label>
-        <span style="font-family:'JetBrains Mono',monospace;color:var(--green);font-size:0.9rem;"><span id="editSorenessVal">5</span>/10</span>
-      </div>
-      <input type="range" id="editRSoreness" min="1" max="10" value="5" oninput="document.getElementById('editSorenessVal').innerText=this.value">
-    </div>
-    <button class="btn btn-primary" style="background:linear-gradient(135deg,var(--green),#6a9c5e);color:var(--accent-text);font-weight:700;margin-top:4px;" onclick="saveEditedRecovery()">Save Changes</button>
+    <button class="btn btn-primary" onclick="saveEditedRecovery()">Save changes</button>
   </div>
 </div>
 
-<!-- ── TUTORIAL / HELP MODAL ── -->
+<!-- ── EXERCISE DATABASE ── -->
+<div class="modal-overlay" id="exerciseDbModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Exercise database</div>
+      <button class="modal-close" onclick="closeModal('exerciseDbModal')" aria-label="Close">✕</button>
+    </div>
+    <p class="note">These exercises power the name picker when you log. Tap the flag to leave yourself an injury caution.</p>
+    <div class="add-ex-form">
+      <input type="text" id="newExerciseInput" placeholder="Exercise name…" autocomplete="off">
+      <select id="newExerciseMuscle" aria-label="Muscle group">
+        <option value="">Muscle…</option>
+        <option>Chest</option><option>Back</option><option>Shoulders</option>
+        <option>Arms</option><option>Legs</option><option>Core</option>
+        <option>Full Body</option><option>Cardio</option>
+      </select>
+      <button class="btn btn-primary" onclick="addCustomExercise()">Add</button>
+    </div>
+    <div class="settings-exercise-list" id="settingsExerciseList"></div>
+    <button class="btn btn-ghost" onclick="restoreDefaultExercises()">Restore default list</button>
+  </div>
+</div>
+
+<!-- ── BACKUP ── -->
+<div class="modal-overlay" id="backupModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Backup</div>
+      <button class="modal-close" onclick="closeModal('backupModal')" aria-label="Close">✕</button>
+    </div>
+    <button class="btn btn-primary" onclick="exportJSON()">Export JSON backup</button>
+    <button class="btn btn-ghost" onclick="exportCSV()">Export as CSV</button>
+    <span class="fld-l lg">Restore from JSON backup</span>
+    <input type="file" id="importFile" accept=".json">
+    <button class="btn btn-ghost" onclick="importJSON()">Import backup</button>
+  </div>
+</div>
+
+<!-- ── TUTORIAL ── -->
 <div class="modal-overlay" id="tutorialModal">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title">📖 How CtrlSet Works</div>
-      <button class="modal-close" onclick="closeModal('tutorialModal')">✕</button>
+      <div class="modal-title">How CtrlSet works</div>
+      <button class="modal-close" onclick="closeModal('tutorialModal')" aria-label="Close">✕</button>
     </div>
-
     <div id="tutorialAccordion">
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>🏋️ Logging a Workout</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>Logging a workout</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>Name your workout, add exercises, and log sets as you go. Exercise names are a searchable pick-list. Type to filter your existing exercises, or add a new one in Settings first if it's not there yet.</p>
-          <p>Each set shows a live delta against your last session, so you know instantly if you're up, down, or matching. Tap <strong>🔁 Repeat Workout</strong> next to the name field to reload a past routine's exercises into a fresh draft. Weights start blank so you enter today's numbers on purpose.</p>
+          <p>Pick a routine chip (or tap <strong>+ New</strong> to name your own), then add exercises and fill in sets, kg and reps. Each row shows a live change against your last session so you know instantly if you are up, down or matching. Tap <strong>AUTO</strong> on an empty row to get a suggested weight.</p>
+          <p>Choosing a routine loads that routine's exercises with empty weights, so you enter today's numbers on purpose. Tap <strong>Start</strong> when you begin and the clock runs until you end the session.</p>
         </div>
       </div>
-
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>💤 Recovery & Rest Days</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>Check-ins and rest days</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>Log sleep, protein, bodyweight, supplements, and soreness in the Daily Status card. On rest days, use <strong>Log Rest Day</strong> and pick Active Rest (cardio, walk, mobility) or Complete Rest. You can switch a rest day's type later without deleting it.</p>
-          <p>A banner will gently remind you on the Log page if you haven't logged recovery in a day or two.</p>
+          <p>Log sleep, protein and bodyweight in the Daily check-in at the bottom of the Log tab. Open the extras for soreness, supplements and a different date. Use <strong>+ Rest day</strong> to log Active or Complete rest. You can switch a rest day's type later.</p>
+          <p>A strip on the Log tab reminds you if you have not logged recovery in a day or two.</p>
         </div>
       </div>
-
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>💪 Daily Readiness</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>Readiness</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>The readiness card at the top of the Log page reads your most recent sleep/soreness log plus how many days in a row you've trained, and shows a simple Fresh / Moderate / Fatigued signal with plain-language reasons. It stays hidden until there's enough data to say anything useful.</p>
+          <p>The readiness strip reads your latest sleep and soreness plus how many days in a row you have trained, and shows Fresh, Moderate or Fatigued with plain-language reasons. It stays hidden until there is enough data.</p>
         </div>
       </div>
-
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>⚠️ Injury Flags</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>Injury flags</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>In Settings → Exercise Database, tap the ⚠️ button next to any exercise to leave yourself a note (e.g. "aggravates my shoulder"). You'll see that note as a gentle caution any time you log or edit that exercise afterward.</p>
+          <p>In Settings, open Exercise database and tap the flag next to any exercise to leave yourself a note, such as "aggravates my shoulder". You will see it as a caution whenever you log that exercise.</p>
         </div>
       </div>
-
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>📜 History & Recap</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>History</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>History splits into Workouts and Recovery tabs. Filter by muscle group, date range, or search. Tap any workout to view, edit, delete (with a few seconds to Undo), or share it as an image.</p>
-          <p>Ending a session shows a recap with your session's exercises, volume, and any new PRs.</p>
+          <p>History groups workouts by week with a weekly total. Filter by muscle, search, or open Filters for sorting and date ranges. Tap a workout to view, edit, share as an image, or delete (with a few seconds to undo). Swipe a card left to delete.</p>
         </div>
       </div>
-
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>📊 Progress, Achievements & Plateau Watch</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>Progress, badges and plateaus</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>The Progress tab has your training heatmap, personal records, muscle group distribution, strength trends, bodyweight trend, and a This-Month-vs-Last-Month comparison, with a one-tap <strong>📸 Share</strong> to export it as a poster.</p>
-          <p><strong>Achievements</strong> unlock automatically as you hit workout, streak, volume, and PR milestones. <strong>Plateau Watch</strong> flags any exercise stuck at the same weight for 3+ sessions with a suggested deload.</p>
+          <p>Progress leads with your strength trend for the exercise you pick, then your last five sessions, personal records (ranked by estimated 1RM) and Plateau Watch, which flags lifts stuck at one weight for 3+ sessions with a suggested deload. Open <strong>More charts</strong> for the heatmap, muscle charts, bodyweight and the month comparison.</p>
         </div>
       </div>
-
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>🔔 Reminders & Notifications</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>Reminders</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>In Settings → Workout Reminders, pick your usual training days and enable notifications. CtrlSet will nudge you if you haven't logged a workout yet on one of those days, even if the app is closed.</p>
+          <p>In Settings, turn on Workout reminders, pick your usual training days and tap Save. CtrlSet nudges you if you have not logged a workout on one of those days, even when the app is closed.</p>
         </div>
       </div>
-
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>💾 Backup, Import/Export & Data</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>Backup and data</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>Settings lets you export a full JSON backup (or a CSV for spreadsheets) and import a JSON backup back in. "Delete All Data" wipes everything from the cloud, so use it carefully.</p>
+          <p>Export Backup gives you a full JSON backup (or CSV for spreadsheets) and lets you import a JSON backup. Delete all data wipes everything from the cloud, so use it carefully.</p>
         </div>
       </div>
-
       <div class="tutorial-section">
-        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)">
-          <span>📴 Installing as an App</span><span class="tutorial-chevron">▾</span>
-        </button>
+        <button class="tutorial-section-header" onclick="toggleTutorialSection(this)"><span>Installing as an app</span><span class="tutorial-chevron">▾</span></button>
         <div class="tutorial-section-body">
-          <p>CtrlSet can be installed to your home screen like a native app (look for "Add to Home Screen" / the install icon in your browser), and the app shell will still load without a connection. On iOS this requires 16.4+ and installing via Share → Add to Home Screen first, for push notifications to work.</p>
+          <p>Use "Add to Home Screen" (or the install icon) in your browser. The app shell then loads even without a connection. On iOS this needs 16.4+ and installing through Share, then Add to Home Screen, for push notifications.</p>
         </div>
       </div>
     </div>
-
-    <button class="btn btn-primary" style="margin-top:16px;" onclick="closeModal('tutorialModal')">Got it</button>
+    <button class="btn btn-primary" onclick="closeModal('tutorialModal')">Got it</button>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
-
 <datalist id="exercise-db"></datalist>
 
+<!-- ── REST TIMER ── -->
 <div class="rest-timer-widget" id="restTimerWidget">
   <div class="timer-display" id="timerDisplay">00:00</div>
   <div class="timer-controls">
     <button class="timer-btn-adjust" onclick="adjustTimer(-15)">-15</button>
     <button class="timer-btn-adjust" onclick="adjustTimer(15)">+15</button>
   </div>
-  <button class="timer-btn-close" style="background: rgba(255,255,255,0.05); color: #fff; border-color: rgba(255,255,255,0.15); margin-bottom: 16px;" onclick="minimizeTimer()">↓ Minimize Timer</button>
-  <button class="timer-btn-close" onclick="stopTimer()">✕ Close Timer</button>
+  <button class="timer-btn-close" onclick="minimizeTimer()">Minimize</button>
+  <button class="timer-btn-close danger" onclick="stopTimer()">Close timer</button>
 </div>
+<div id="miniTimerPill" class="mini-timer-pill" onclick="maximizeTimer()"><span id="miniTimerClock">00:00</span></div>
 
-<div id="miniTimerPill" class="mini-timer-pill" onclick="maximizeTimer()">
-  ⏱️ <span id="miniTimerClock">00:00</span>
-</div>
-
-<!-- ── CUSTOM CONFIRM DIALOG ── -->
+<!-- ── CONFIRM / SMALL DIALOGS ── -->
 <div class="confirm-overlay" id="confirmOverlay">
   <div class="confirm-box">
     <div class="confirm-icon" id="confirmIcon"></div>
@@ -864,49 +613,43 @@
   </div>
 </div>
 
-<!-- ── REST DAY TYPE DIALOG ── -->
 <div class="confirm-overlay" id="restTypeOverlay">
   <div class="confirm-box">
-    <div class="confirm-icon">🛌</div>
-    <div class="confirm-title">Log Rest Day</div>
+    <div class="confirm-title">Log rest day</div>
     <div class="confirm-body">What kind of rest day was it?</div>
-    <div class="confirm-actions" style="display:flex; flex-direction:column; gap:10px;">
-      <button class="confirm-btn confirm-btn-ok" style="width:100%;" onclick="logRestDay('active')">🏃 Active Rest (Cardio, walk, mobility…)</button>
-      <button class="confirm-btn confirm-btn-ok" style="width:100%;" onclick="logRestDay('complete')">🛋️ Complete Rest</button>
-      <button class="confirm-btn confirm-btn-cancel" style="width:100%;" onclick="dismissRestTypeModal()">Cancel</button>
+    <div class="confirm-actions stack">
+      <button class="confirm-btn confirm-btn-ok" onclick="logRestDay('active')">Active rest (cardio, walk, mobility)</button>
+      <button class="confirm-btn confirm-btn-ok" onclick="logRestDay('complete')">Complete rest</button>
+      <button class="confirm-btn confirm-btn-cancel" onclick="dismissRestTypeModal()">Cancel</button>
     </div>
   </div>
 </div>
 
-<!-- ── REPEAT WORKOUT DIALOG ── -->
 <div class="confirm-overlay" id="repeatWorkoutOverlay">
   <div class="confirm-box">
-    <div class="confirm-icon">🔁</div>
-    <div class="confirm-title">Repeat a Workout</div>
-    <div class="confirm-body">Load the exercises from a past workout into a new draft. Sets and reps carry over. Weights start blank so you can decide today's numbers fresh.</div>
-    <select id="repeatWorkoutPicker" style="margin-bottom:16px;"></select>
-    <div class="confirm-actions" style="display:flex; flex-direction:column; gap:10px;">
-      <button class="confirm-btn confirm-btn-ok" style="width:100%;" onclick="loadRepeatWorkout()">Load Workout</button>
-      <button class="confirm-btn confirm-btn-cancel" style="width:100%;" onclick="dismissRepeatWorkoutModal()">Cancel</button>
+    <div class="confirm-title">All routines</div>
+    <div class="confirm-body">Load the exercises from a past workout into a new draft. Sets and reps carry over. Weights start blank so you decide today's numbers.</div>
+    <select id="repeatWorkoutPicker" aria-label="Past workout"></select>
+    <div class="confirm-actions stack">
+      <button class="confirm-btn confirm-btn-ok" onclick="loadRepeatWorkout()">Load workout</button>
+      <button class="confirm-btn confirm-btn-cancel" onclick="dismissRepeatWorkoutModal()">Cancel</button>
     </div>
   </div>
 </div>
 
-<!-- ── INJURY FLAG DIALOG ── -->
 <div class="confirm-overlay" id="injuryNoteOverlay">
   <div class="confirm-box">
-    <div class="confirm-icon">⚠️</div>
-    <div class="confirm-title">Flag an Injury Concern</div>
-    <div class="confirm-body">You'll see a gentle warning whenever you log this exercise. Leave blank and save to clear an existing flag.</div>
-    <textarea id="injuryNoteInput" placeholder="e.g. Aggravates my shoulder, go light or skip" rows="3" style="margin-bottom:16px;"></textarea>
-    <div class="confirm-actions" style="display:flex; flex-direction:column; gap:10px;">
-      <button class="confirm-btn confirm-btn-ok" style="width:100%;" onclick="saveInjuryNote()">Save</button>
-      <button class="confirm-btn confirm-btn-cancel" style="width:100%;" onclick="dismissInjuryNoteModal()">Cancel</button>
+    <div class="confirm-title">Flag an injury concern</div>
+    <div class="confirm-body">You will see a caution whenever you log this exercise. Leave blank and save to clear an existing flag.</div>
+    <textarea id="injuryNoteInput" placeholder="e.g. Aggravates my shoulder, go light or skip" rows="3"></textarea>
+    <div class="confirm-actions stack">
+      <button class="confirm-btn confirm-btn-ok" onclick="saveInjuryNote()">Save</button>
+      <button class="confirm-btn confirm-btn-cancel" onclick="dismissInjuryNoteModal()">Cancel</button>
     </div>
   </div>
 </div>
 
-<button class="fab-end-session" id="fabEndSession" onclick="confirmEndSession()" style="display: none;">■ End Session</button>
+<button class="fab-end-session" id="fabEndSession" onclick="confirmEndSession()" style="display:none;">End session</button>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>

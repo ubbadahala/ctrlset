@@ -1,47 +1,37 @@
 function updateStats() {
-  // 1. Total Workouts
+  // 1. Total workouts
   animateValue('statTotal', workouts.length);
 
-  // 2. Workouts This Week
-  const now = new Date();
-  const weekStart = new Date(now);
-  weekStart.setDate(now.getDate() - now.getDay());
-  const weekStartStr = getLocalDateString(weekStart); // Ensure getLocalDateString is defined in your utils!
-  
-  const weekCount = workouts.filter(w => w.date >= weekStartStr).length;
-  animateValue('statWeek', weekCount);
+  // 2. Workouts this week (Monday-based, same as the History week headers)
+  const weekStartStr = getWeekStartStr();
+  animateValue('statWeek', workouts.filter(w => w.date >= weekStartStr).length);
 
-  // 3. Total Volume
-  const totalVol = workouts.reduce((acc, w) => {
-    return acc + w.exercises.reduce((a, e) => a + (e.sets * e.reps * e.weight), 0);
-  }, 0);
-  animateValue('statVolume', Math.round(totalVol)); // Passing it as an integer, the helper formats it!
+  // 3. All-time volume (compact: 1.00M)
+  const totalVol = workouts.reduce((acc, w) => acc + workoutVolume(w), 0);
+  animateValue('statVolume', Math.round(totalVol), 800, formatCompact);
 
-  // 4. Streak Tracking (Workouts + Rest Days)
+  // 4. Streak (workouts + rest days)
   const activeDates = new Set([...workouts.map(w => w.date), ...restDays.map(r => r.date)]);
   let streak = 0;
   const today = new Date();
-  
   for (let i = 0; i < 365; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
-    const ds = getLocalDateString(d); 
-    if (activeDates.has(ds)) {
-      streak++;
-    } else if (i > 0) {
-      break;
-    }
+    if (activeDates.has(getLocalDateString(d))) streak++;
+    else if (i > 0) break;
   }
-  
-  // We don't usually animate small numbers like streaks, but you can if you want! 
-  // Let's animate it for the cool factor.
   animateValue('statStreak', streak);
 
-  // 5. Update the Progress Bar
-  // (Assuming updateWeeklyTargetBar() handles its own logic, we just call it)
-  if (typeof updateWeeklyTargetBar === 'function') {
-      updateWeeklyTargetBar();
+  // 5. Badges unlocked
+  const badgesEl = document.getElementById('statBadges');
+  if (badgesEl && typeof computeAchievements === 'function') {
+    const all = computeAchievements();
+    badgesEl.textContent = `${all.filter(a => a.unlocked).length}/${all.length}`;
   }
+
+  // 6. Hero bar + "days since last session" strip
+  if (typeof updateWeeklyTargetBar === 'function') updateWeeklyTargetBar();
+  if (typeof renderSessionAlert === 'function') renderSessionAlert();
 }
 
 function refreshWorkoutNameDB() {
@@ -70,25 +60,25 @@ document.addEventListener('DOMContentLoaded', () => {
   
   // This uses local time automatically, so it's perfectly safe:
   document.getElementById('dateDisplay').textContent =
-    now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    `${now.toLocaleDateString('en-US', { weekday: 'short' })} · ${now.getDate()} ${now.toLocaleDateString('en-US', { month: 'short' })}`;
 
-  // Restore light mode preference
-  if (localStorage.getItem('ctrlset_light_mode') === '1') {
-    document.body.classList.add('light-mode');
-    const toggle = document.getElementById('lightModeToggle');
-    if (toggle) toggle.checked = true;
-  }
+  // Theme class is applied before first paint (see index.html); sync the toggle + chart defaults
+  const isLight = document.body.classList.contains('light-mode');
+  const lightToggle = document.getElementById('lightModeToggle');
+  if (lightToggle) lightToggle.checked = isLight;
+  if (typeof applyChartDefaults === 'function') applyChartDefaults(isLight);
 
   // Restore weekly target
   const storedTarget = parseInt(localStorage.getItem('ctrlset_weekly_target') || '0');
-  weeklyTarget = storedTarget;
+  if (!currentUser) weeklyTarget = storedTarget; // never clobber a target the cloud sync already loaded
   const targetInput = document.getElementById('weeklyTargetInput');
-  if (targetInput && storedTarget) targetInput.value = storedTarget;
+  if (targetInput && !targetInput.value && weeklyTarget) targetInput.value = weeklyTarget;
 
   renderExerciseDB();
   refreshWorkoutNameDB();
   renderSettingsExerciseList();
-  addExerciseBlock();
+  if (!document.querySelector('#exercisesList .exercise-block')) addExerciseBlock();
+  renderRoutineChips();
   updateStats();
   checkAndRestoreDraft();
   initDetailedChartsState();

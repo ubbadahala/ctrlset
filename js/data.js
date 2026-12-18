@@ -268,235 +268,31 @@ function renderExerciseDB() {
 
 function renderSettingsExerciseList() {
   const list = document.getElementById('settingsExerciseList');
+  const summary = document.getElementById('exDbSummary');
+  if (summary) {
+    const flagged = exercisesDB.filter(e => e.injuryNote).length;
+    summary.textContent = `${exercisesDB.length} exercises · ${flagged ? flagged + ' flagged' : 'injury flags'}`;
+  }
+  if (!list) return;
   if (exercisesDB.length === 0) {
-    list.innerHTML = `<div style="padding:16px;color:var(--text);opacity:0.6;font-size:0.85rem;text-align:center;">No exercises found.</div>`;
+    list.innerHTML = `<div class="empty-inline">No exercises found.</div>`;
     return;
   }
 
   list.innerHTML = exercisesDB.map((ex, index) => `
     <div class="settings-exercise-row">
-      <input type="text" value="${ex.name}" class="settings-exercise-name"
-        onchange="renameExercise(${index}, this.value)"
-        onfocus="this.style.borderColor='rgba(224,138,62,0.5)'"
-        onblur="this.style.borderColor='var(--glass-border)'">
-      <select class="settings-exercise-muscle" style="color:${ex.muscle?'var(--text)':'var(--muted)'};"
-        onchange="setExerciseMuscle(${index}, this.value)"
-        onfocus="this.style.borderColor='rgba(224,138,62,0.5)'"
-        onblur="this.style.borderColor='var(--glass-border)'">
-        ${MUSCLE_OPTIONS.map(m => `<option value="${m}" ${ex.muscle === m ? 'selected' : ''}>${m || 'Select muscle'}</option>`).join('')}
+      <input type="text" value="${escapeAttr(ex.name)}" class="settings-exercise-name" aria-label="Exercise name"
+        onchange="renameExercise(${index}, this.value)">
+      <select class="settings-exercise-muscle" aria-label="Muscle group"
+        onchange="setExerciseMuscle(${index}, this.value)">
+        ${MUSCLE_OPTIONS.map(m => `<option value="${m}" ${ex.muscle === m ? 'selected' : ''}>${m || '— muscle —'}</option>`).join('')}
       </select>
       <div class="settings-exercise-actions">
-        <button class="btn-icon" style="${ex.injuryNote ? 'background:rgba(201,105,79,0.15);border-color:rgba(201,105,79,0.4);' : ''}" onclick="setExerciseInjuryNote(${index})" title="${ex.injuryNote ? escapeHtml(ex.injuryNote) : 'Flag an injury concern'}">⚠️</button>
-        <button class="btn-icon" onclick="removeCustomExercise(${index})">✕</button>
+        <button class="btn-icon ${ex.injuryNote ? 'flagged' : ''}" onclick="setExerciseInjuryNote(${index})" title="${ex.injuryNote ? escapeAttr(ex.injuryNote) : 'Flag an injury concern'}" aria-label="Flag an injury concern">⚑</button>
+        <button class="btn-icon" onclick="removeCustomExercise(${index})" aria-label="Remove exercise">✕</button>
       </div>
     </div>
   `).join('');
-}
-
-let injuryNoteEditIndex = null;
-
-function setExerciseInjuryNote(index) {
-  injuryNoteEditIndex = index;
-  document.getElementById('injuryNoteInput').value = exercisesDB[index].injuryNote || '';
-  const overlay = document.getElementById('injuryNoteOverlay');
-  overlay.classList.add('active');
-  lockBodyScroll();
-  _gsapOpenOverlay(overlay);
-}
-
-function dismissInjuryNoteModal() {
-  const overlay = document.getElementById('injuryNoteOverlay');
-  unlockBodyScroll();
-  _gsapCloseOverlay(overlay, () => overlay.classList.remove('active'));
-  injuryNoteEditIndex = null;
-}
-
-function saveInjuryNote() {
-  if (injuryNoteEditIndex === null) return;
-  const note = document.getElementById('injuryNoteInput').value.trim();
-  const wasSet = !!exercisesDB[injuryNoteEditIndex].injuryNote;
-  exercisesDB[injuryNoteEditIndex].injuryNote = note;
-  saveExercises();
-  dismissInjuryNoteModal();
-  if (note) toast('Injury flag saved ⚠️');
-  else if (wasSet) toast('Injury flag cleared');
-}
-
-async function addCustomExercise() {
-  const nameInput = document.getElementById('newExerciseInput');
-  const muscleInput = document.getElementById('newExerciseMuscle');
-  const val = nameInput.value.trim();
-  if (!val || !currentUser) return;
-
-  const exists = exercisesDB.some(ex => ex.name.toLowerCase() === val.toLowerCase());
-  if (exists) return toast('Exercise already exists!');
-
-  try {
-    const { data, error } = await supabaseClient
-      .from('exercises')
-      .insert({ user_id: currentUser.id, name: val, muscle_group: muscleInput.value })
-      .select().single();
-
-    if (error) throw error;
-
-    exercisesDB.push({ id: data.id, name: data.name, muscle: data.muscle_group, injuryNote: data.injury_note || '' });
-    exercisesDB.sort((a, b) => a.name.localeCompare(b.name));
-    
-    renderExerciseDB();
-    renderSettingsExerciseList();
-    
-    nameInput.value = '';
-    muscleInput.value = '';
-    toast('Exercise added to cloud! 💪');
-  } catch (err) {
-    console.error(err);
-    toast('Error saving exercise.');
-  }
-}
-
-async function saveExercises() {
-  if (!currentUser) return;
-  try {
-    // Full-array sync: clear this user's custom exercises, then re-insert
-    // exercisesDB as the new source of truth. Simpler and more reliable
-    // than diffing individual adds/renames/deletes row by row.
-    await supabaseClient.from('exercises').delete().eq('user_id', currentUser.id);
-
-    if (exercisesDB.length > 0) {
-      const toInsert = exercisesDB.map(ex => ({
-        user_id: currentUser.id,
-        name: ex.name,
-        muscle_group: ex.muscle || '',
-        injury_note: ex.injuryNote || null
-      }));
-      const { data, error } = await supabaseClient.from('exercises').insert(toInsert).select();
-      if (error) throw error;
-
-      // Re-attach fresh IDs so future renames/merges/deletes reference real rows
-      exercisesDB = data.map(ex => ({ id: ex.id, name: ex.name, muscle: ex.muscle_group, injuryNote: ex.injury_note || '' }));
-      exercisesDB.sort((a, b) => a.name.localeCompare(b.name));
-    }
-
-    renderExerciseDB();
-    renderSettingsExerciseList();
-  } catch (err) {
-    console.error(err);
-    toast('Failed to save exercise changes.');
-  }
-}
-
-function renameExercise(index, newName) {
-  newName = newName.trim();
-  if (!newName) return renderSettingsExerciseList();
-
-  const oldName = exercisesDB[index].name;
-  if (oldName === newName) return;
-
-  const dupIndex = exercisesDB.findIndex((ex, i) => i !== index && ex.name.toLowerCase() === newName.toLowerCase());
-
-  if (dupIndex !== -1) {
-    // Renaming onto an existing exercise name = merge the two entries
-    const targetName = exercisesDB[dupIndex].name;
-    showConfirm({
-      icon: '🔀',
-      title: 'Merge Exercises?',
-      body: `"${targetName}" already exists. Merge "${oldName}" into it? "${oldName}" will be removed from your exercise list.`,
-      confirmLabel: 'Merge',
-      onConfirm: () => mergeExercise(index, oldName, targetName)
-    });
-    renderSettingsExerciseList(); // revert the input's displayed text unless/until confirmed
-    return;
-  }
-
-  exercisesDB[index].name = newName;
-  saveExercises();
-  toast('Renamed ✓');
-
-  if (oldName.toLowerCase() === newName.toLowerCase()) return; // casing-only change, nothing in history to fix
-  offerHistoryRename(oldName, newName);
-}
-
-function mergeExercise(index, oldName, targetName) {
-  exercisesDB.splice(index, 1);
-  saveExercises();
-  toast(`Merged into "${targetName}" ✓`);
-  offerHistoryRename(oldName, targetName);
-}
-
-function offerHistoryRename(oldName, newName) {
-  // If this exercise appears in past workout history, offer to rename it there
-  // too, so search/PRs/strength charts stay consistent instead of the old name
-  // living on forever in old entries.
-  const affectedCount = workouts.reduce((count, w) =>
-    count + w.exercises.filter(e => e.name.toLowerCase() === oldName.toLowerCase()).length, 0);
-
-  if (affectedCount > 0) {
-    showConfirm({
-      icon: '🔁',
-      title: 'Update Past Workouts?',
-      body: `"${oldName}" appears in ${affectedCount} past set${affectedCount === 1 ? '' : 's'}. Rename it there too, so your history and PRs stay consistent?`,
-      confirmLabel: 'Yes, Update History',
-      onConfirm: () => renameExerciseInHistory(oldName, newName)
-    });
-  }
-}
-
-async function renameExerciseInHistory(oldName, newName) {
-  try {
-    // Escape LIKE wildcards so odd characters in a name don't act as patterns
-    const escaped = oldName.replace(/[%_]/g, ch => '\\' + ch);
-
-    const { error } = await supabaseClient
-      .from('workout_sets')
-      .update({ exercise_name: newName })
-      .ilike('exercise_name', escaped);
-      // Relies on RLS to scope workout_sets to the current user's own
-      // workouts (same trust pattern clearAllData() already uses).
-
-    if (error) throw error;
-
-    // Reflect the rename locally right away so History/PRs/Strength charts
-    // update immediately without needing a re-sync.
-    workouts.forEach(w => {
-      w.exercises.forEach(e => {
-        if (e.name.toLowerCase() === oldName.toLowerCase()) e.name = newName;
-      });
-    });
-
-    renderHistory();
-    renderProgress();
-    toast(`Past workouts updated to "${newName}" ✅`);
-  } catch (err) {
-    console.error(err);
-    toast('Failed to update past workouts.');
-  }
-}
-
-function setExerciseMuscle(index, muscle) {
-  exercisesDB[index].muscle = muscle;
-  saveExercises();
-}
-
-function removeCustomExercise(index) {
-  showConfirm({
-    icon: '🗑️',
-    title: 'Delete Exercise',
-    body: `Remove "${exercisesDB[index].name}" from the database?`,
-    confirmLabel: 'Delete',
-    danger: true,
-    onConfirm: () => { exercisesDB.splice(index, 1); saveExercises(); }
-  });
-}
-
-function restoreDefaultExercises() {
-  showConfirm({
-    icon: '↺',
-    title: 'Restore Defaults',
-    body: 'This will replace your custom exercise list with the defaults. This cannot be undone.',
-    confirmLabel: 'Restore',
-    danger: true,
-    onConfirm: () => { exercisesDB = [...defaultExercises]; saveExercises(); toast('Default exercises restored!'); }
-  });
 }
 
 async function saveWeeklyTarget() {
@@ -538,7 +334,7 @@ async function onRemindersToggle(checked) {
 
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
-    toast('Notification permission denied. Reminders won\'t show.');
+    toast('Notification permission denied — reminders won\'t show.');
     document.getElementById('remindersToggle').checked = false;
   }
 }
@@ -604,7 +400,7 @@ function checkWorkoutReminder() {
   const dismissedFor = localStorage.getItem('ctrlset_workout_reminder_shown');
   if (dismissedFor === todayStr) return;
 
-  const body = "It's one of your usual training days. Log today's workout on CtrlSet.";
+  const body = "It's one of your usual training days — log today's workout on CtrlSet.";
   if (navigator.serviceWorker && navigator.serviceWorker.ready) {
     navigator.serviceWorker.ready.then(reg => {
       reg.showNotification('Time to train 💪', { body, icon: '/appicon/icon-192.png', tag: 'ctrlset-workout-reminder' });
@@ -617,31 +413,36 @@ function checkWorkoutReminder() {
 }
 
 function updateWeeklyTargetBar() {
-  const wrap = document.getElementById('weeklyTargetWrap');
+  const volEl = document.getElementById('heroVol');
+  if (!volEl) return;
+
+  // Monday-based weeks (matches the History week headers)
+  const thisStart = getWeekStartDate();
+  const lastStart = new Date(thisStart); lastStart.setDate(thisStart.getDate() - 7);
+  const thisStr = getLocalDateString(thisStart);
+  const lastStr = getLocalDateString(lastStart);
+
+  // Date strings compare alphabetically, so no timezone maths is needed.
+  const sumVol = list => list.reduce((s, w) => s + workoutVolume(w), 0);
+  const weekVol = sumVol(workouts.filter(w => w.date >= thisStr));
+  const lastWeekVol = sumVol(workouts.filter(w => w.date >= lastStr && w.date < thisStr));
+
+  volEl.textContent = Math.round(weekVol).toLocaleString();
+  document.getElementById('heroLast').textContent = `Last week: ${Math.round(lastWeekVol).toLocaleString()} kg`;
+
+  const targetEl = document.getElementById('heroTarget');
+  const barWrap = document.getElementById('weeklyBarWrap');
   const hint = document.getElementById('weeklyTargetHint');
-  if (!wrap) return;
-  if (!weeklyTarget) { wrap.style.display = 'none'; if (hint) hint.textContent = 'No target set.'; return; }
-
-  const now = new Date();
-  const weekStart = new Date(now);
-  weekStart.setDate(now.getDate() - now.getDay());
-  
-  // Convert the local weekStart date into a clean YYYY-MM-DD string
-  const weekStartStr = getLocalDateString(weekStart);
-
-  const weekVol = workouts
-    // FIX: Compare the strings directly! No timezones, no math, just alphabetical order.
-    .filter(w => w.date >= weekStartStr)
-    .reduce((sum, w) => sum + w.exercises.reduce((a, e) => a + e.sets * e.reps * e.weight, 0), 0);
-
-  const pct = Math.min(100, (weekVol / weeklyTarget) * 100);
-  wrap.style.display = '';
-  document.getElementById('weeklyVolDisplay').textContent =
-    `${Math.round(weekVol).toLocaleString()} / ${weeklyTarget.toLocaleString()} kg`;
-  document.getElementById('weeklyBarFill').style.width = pct + '%';
-  if (hint) hint.textContent = weeklyTarget > 0
-    ? `Current: ${Math.round(weekVol).toLocaleString()} kg this week (${Math.round(pct)}%)`
-    : 'No target set.';
+  if (weeklyTarget > 0) {
+    targetEl.textContent = `/ ${formatCompact(weeklyTarget)} kg`;
+    barWrap.style.display = '';
+    document.getElementById('weeklyBarFill').style.width = Math.min(100, (weekVol / weeklyTarget) * 100) + '%';
+    if (hint) hint.textContent = `Last week: ${Math.round((lastWeekVol / weeklyTarget) * 100)}% of target`;
+  } else {
+    targetEl.textContent = 'kg';
+    barWrap.style.display = 'none';
+    if (hint) hint.textContent = 'No target set';
+  }
 }
 
 async function saveRecovery() {

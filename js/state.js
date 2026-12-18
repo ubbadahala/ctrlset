@@ -123,7 +123,7 @@ async function syncDataFromSupabase() {
       if (targetInput && weeklyTarget > 0) targetInput.value = weeklyTarget;
 
       // Apply Light Mode (Pass 'false' so we don't accidentally re-trigger a database save while loading)
-      const isLight = settingsData.light_mode === '1';
+      const isLight = settingsData.light_mode !== '0';
       toggleLightMode(isLight, false); 
 
       // Apply Workout Reminder settings
@@ -155,6 +155,8 @@ async function syncDataFromSupabase() {
     maybeShowTutorialForNewUser();
     renderHeatmap();
     renderRadarChart();
+    renderRoutineChips();
+    autoSelectUpNext();
 
   } catch (error) {
     console.error("Sync failed:", error);

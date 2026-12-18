@@ -2,6 +2,27 @@
 
 All notable changes to CtrlSet are documented here, most recent first.
 
+## v5: "Bold Athletic" UI Redesign
+
+A ground-up visual redesign that follows the approved mockup (paper / ink / volt, outlined cards, big condensed numerals, pinned 4-tab bar). Data model, sync, auth and all existing features are unchanged.
+
+**Design system**
+* `css/style.css` rewritten from scratch around CSS variables. The mockup look lives in `body.light-mode`; a matching dark theme is the `:root` default, so the existing Light mode toggle still works. Light is now the default for new installs.
+* Fonts: Bahnschrift (Windows) → Barlow Condensed (loaded from Google Fonts) → system condensed for display numerals; Segoe UI Variable / SF Pro for body; Cascadia / SF Mono for labels. Dropped Bebas Neue, DM Sans and DM Mono.
+* Glassmorphism, blur and neon glows removed in favour of solid 2px outlines. `index.html` no longer carries layout/colour inline styles (only initial `display:none` toggles that JS flips).
+* The tab bar now lives outside the scaled app container so it stays pinned while sheets open. Layout is a centred 480px column on desktop.
+
+**Log**: hero with weekly volume vs target and last-week total; "days since last session" strip; 3 stat tiles (workouts, kg all-time, badges); one big Start button with routine chips (recent routines, **+ New**, **+ Rest day**) that pre-load a routine's exercises; set rows show sets × kg × reps with a live change-vs-last pill (or **AUTO** to suggest a weight), a ✓ button and a "Last time" line; rest timers sit right under the first exercise; Daily check-in is three tiles with the extras behind a toggle.
+**History**: muscle filter chips, week headers with weekly totals, date-block cards with duration / volume / density, dashed rest rows, milestone badges (🏅 100th workout). Search, sort and date range moved under **Filters**.
+**Progress**: leads with the strength takeaway for the lift you pick (defaults to your most-logged), then Strength over time (est. 1RM), Last 5 sessions, Personal records (ranked by est. 1RM), Plateau watch and Badges. Everything else sits under **More charts & insights**.
+**Settings**: Account / Training / App rows. Exercise database and Export backup open as sheets.
+
+**Behaviour notes**
+* Weeks are now Monday-based everywhere (hero, "this week" count, History headers).
+* Charts use theme-aware colours (ink line, volt fill, volt-highlighted top bar).
+* New helpers in `js/utils.js` (`getWeekStartStr`, `formatCompact`, `formatDateRange`, `suggestNextRoutine`, …) with tests in `tests/redesign-utils.test.js`.
+* Service worker cache bumped to `ctrlset-v5`; app icon and manifest recoloured.
+
 ## Fixed Missing Animation on 4 Overlays (Not an iOS Bug — a Gap in the GSAP Rollout)
 
 The previous GSAP rollout removed the CSS `transition` that `.modal-overlay`/`.confirm-overlay` (shared classes) used to rely on, and added the GSAP replacement to the *generic* `openModal`/`closeModal` and `showConfirm`/`dismissConfirm` functions — but missed 4 other places that toggle an overlay sharing those same classes through their **own** dedicated open/close functions rather than the generic ones. Since the CSS transition was gone and GSAP was never wired into these specific functions, they animated with nothing at all — on any platform, not just iOS.

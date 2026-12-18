@@ -56,29 +56,32 @@ function _gsapCloseOverlay(overlay, onComplete) {
   });
 }
 
-// HELPER: Rolls numbers up smoothly
-function animateValue(elementId, endValue, duration = 800) {
+// HELPER: Rolls numbers up smoothly. `format` turns the number into display text
+// (defaults to a thousands-separated integer); the raw value is kept in data-v.
+function animateValue(elementId, endValue, duration = 800, format = null) {
   const obj = document.getElementById(elementId);
   if (!obj) return;
+  const fmt = format || (v => v.toLocaleString());
 
-  // Strip out commas if there are any to get the current integer
-  const currentText = obj.innerText.replace(/,/g, '');
-  const startValue = parseInt(currentText) || 0;
+  const startValue = obj.dataset.v !== undefined
+    ? Number(obj.dataset.v)
+    : (parseInt(obj.innerText.replace(/,/g, '')) || 0);
 
-  if (startValue === endValue) return; // Don't animate if nothing changed
+  if (obj.dataset.v !== undefined && startValue === endValue) return; // nothing changed
+  obj.dataset.v = endValue;
 
-  if (typeof gsap === 'undefined') {
-    obj.innerHTML = endValue.toLocaleString();
+  if (typeof gsap === 'undefined' || startValue === endValue) {
+    obj.textContent = fmt(endValue);
     return;
   }
 
   const counter = { value: startValue };
   gsap.to(counter, {
     value: endValue,
-    duration: duration / 1000, // GSAP durations are in seconds; this function's callers pass ms
-    ease: 'power4.out', // similar snap-then-settle feel to the previous manual easeOutQuart
-    onUpdate: () => { obj.innerHTML = Math.floor(counter.value).toLocaleString(); },
-    onComplete: () => { obj.innerHTML = endValue.toLocaleString(); } // exact final number, no rounding drift
+    duration: duration / 1000,
+    ease: 'power4.out',
+    onUpdate: () => { obj.textContent = fmt(Math.floor(counter.value)); },
+    onComplete: () => { obj.textContent = fmt(endValue); } // exact final number
   });
 }
 
@@ -136,7 +139,7 @@ function toastWithUndo(msg, icon, onUndo, duration = 5000) {
 
   const el = document.createElement('div');
   el.className = 'toast-pill toast-pill-undo';
-  el.innerHTML = `${icon ? `<span style="font-size: 1.1em;">${icon}</span>` : ''} <span>${msg}</span> <button class="toast-undo-btn" type="button">Undo</button>`;
+  el.innerHTML = `${icon ? `<span class="toast-ico">${icon}</span>` : ''} <span>${escapeHtml(msg)}</span> <button class="toast-undo-btn" type="button">Undo</button>`;
   container.appendChild(el);
   _animateToastIn(el);
 
@@ -194,7 +197,7 @@ function toast(msg, icon = '') {
   // 3. Create the Premium Pill
   const el = document.createElement('div');
   el.className = 'toast-pill';
-  el.innerHTML = `${icon ? `<span style="font-size: 1.1em;">${icon}</span>` : ''} <span>${msg}</span>`;
+  el.innerHTML = `${icon ? `<span class="toast-ico">${icon}</span>` : ''} <span>${escapeHtml(msg)}</span>`;
   
   // 4. Add to screen
   container.appendChild(el);
@@ -237,7 +240,7 @@ function switchTab(tab, btn) {
   const forward = TAB_ORDER.indexOf(tab) > TAB_ORDER.indexOf(currentTab);
   const exitX = forward ? -24 : 24;
   const enterFromX = forward ? 24 : -24;
-  const DURATION = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.18;
+  const DURATION = 0.18;
 
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   if (btn) btn.classList.add('active');
@@ -283,8 +286,40 @@ function switchTab(tab, btn) {
 function switchHistorySubTab(subTab) {
   document.getElementById('historyPanel-workouts').style.display = subTab === 'workouts' ? '' : 'none';
   document.getElementById('historyPanel-recovery').style.display = subTab === 'recovery' ? '' : 'none';
-  document.getElementById('historyTabBtn-workouts').classList.toggle('active', subTab === 'workouts');
-  document.getElementById('historyTabBtn-recovery').classList.toggle('active', subTab === 'recovery');
+  ['workouts', 'recovery'].forEach(t => {
+    const b = document.getElementById('historyTabBtn-' + t);
+    b.classList.toggle('on', subTab === t);
+    b.classList.toggle('active', subTab === t);
+  });
+}
+
+// ── History filter UI ──
+function setHistoryMuscle(btn) {
+  document.querySelectorAll('#historyMuscleChips .chip').forEach(c => c.classList.toggle('on', c === btn));
+  document.getElementById('historyMuscleFilter').value = btn.dataset.muscle || '';
+  renderHistory();
+}
+
+function toggleHistoryFilters() {
+  const panel = document.getElementById('historyFilters');
+  const open = panel.classList.toggle('open');
+  document.getElementById('historyFiltersBtn').classList.toggle('on', open);
+}
+
+// ── Log tab: extra check-in fields ──
+function toggleCheckinMore() {
+  const body = document.getElementById('checkinMore');
+  const open = body.style.display === 'none';
+  body.style.display = open ? 'block' : 'none';
+  document.querySelector('#checkinMoreToggle span').textContent = open ? '− Hide extras' : '+ Soreness, supplements, date';
+}
+
+// ── Progress tab: all badges ──
+function toggleAllBadges() {
+  const grid = document.getElementById('achievementsGrid');
+  const open = grid.style.display === 'none';
+  grid.style.display = open ? '' : 'none';
+  document.querySelector('#achievementsToggle span').textContent = open ? 'Hide all badges' : 'All badges';
 }
 
 let editingWorkoutId = null;
@@ -363,7 +398,7 @@ function openViewWorkout(id) {
   tbody.innerHTML = Object.values(grouped).map(group => {
     const totalVol = group.setsData.reduce((a, e) => a + (e.s * e.r * e.w), 0);
     const max1RM = Math.max(...group.setsData.map(e => calculate1RM(e.w, e.r)));
-    
+
     // Stack the load entries visually using line breaks
     const setsHtml = group.setsData.map(e => e.s).join('<br>');
     const repsHtml = group.setsData.map(e => e.r).join('<br>');
@@ -371,13 +406,12 @@ function openViewWorkout(id) {
 
     return `
     <tr>
-      <td style="vertical-align:top; padding-top:10px;">${group.name}</td>
-      <td style="color:var(--muted);font-size:0.72rem; vertical-align:top; padding-top:10px;">${group.muscle || '—'}</td>
-      <td style="vertical-align:top; padding-top:10px; line-height:1.5;">${setsHtml}</td>
-      <td style="vertical-align:top; padding-top:10px; line-height:1.5;">${repsHtml}</td>
-      <td style="vertical-align:top; padding-top:10px; line-height:1.5;">${weightHtml}</td>
-      <td style="vertical-align:top; padding-top:10px;">${Math.round(totalVol)}</td>
-      <td style="color: var(--accent); font-weight: 500; vertical-align:top; padding-top:10px;">${Math.round(max1RM)}</td>
+      <td class="nm">${escapeHtml(group.name)}${group.muscle ? `<span class="mu">${escapeHtml(group.muscle)}</span>` : ''}</td>
+      <td>${setsHtml}</td>
+      <td>${repsHtml}</td>
+      <td>${weightHtml}</td>
+      <td>${Math.round(totalVol)}</td>
+      <td class="rm1">${Math.round(max1RM)}</td>
     </tr>`;
   }).join('');
 
@@ -410,20 +444,24 @@ document.addEventListener('click', e => {
   }
 });
 
+// Chart.js global defaults follow the theme (individual charts also pull
+// their colours from chartThemeColors() in charts.js).
+function applyChartDefaults(isLight) {
+  if (typeof Chart === 'undefined') return;
+  Chart.defaults.color = isLight ? '#8A8A84' : '#8A8A82';
+  Chart.defaults.borderColor = isLight ? '#E6E6E0' : '#2A2A27';
+  Chart.defaults.font.family = getComputedStyle(document.body).getPropertyValue('--body') || 'system-ui, sans-serif';
+}
+
 async function toggleLightMode(isLight, saveToCloud = true) {
   const toggleEl = document.getElementById('lightModeToggle');
   if (toggleEl) toggleEl.checked = isLight;
-  
-  if (isLight) {
-    document.body.classList.add('light-mode');
-    Chart.defaults.color = '#a8a49b';
-    Chart.defaults.borderColor = 'rgba(0, 0, 0, 0.08)';
-  } else {
-    document.body.classList.remove('light-mode');
-    Chart.defaults.color = 'rgba(255, 255, 255, 0.6)';
-    Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.1)';
-  }
-  
+
+  document.body.classList.toggle('light-mode', isLight);
+  applyChartDefaults(isLight);
+  // Keep the pre-paint theme script in sync (it reads '0' to mean dark)
+  localStorage.setItem('ctrlset_light_mode', isLight ? '1' : '0');
+
   if (document.getElementById('view-progress').classList.contains('active')) {
     renderProgress();
   }
@@ -438,8 +476,6 @@ async function toggleLightMode(isLight, saveToCloud = true) {
     } catch (err) {
       console.error("Failed to save theme to cloud:", err);
     }
-  } else if (!currentUser) {
-    localStorage.setItem('ctrlset_light_mode', isLight ? '1' : '0');
   }
 }
 
@@ -448,7 +484,7 @@ function triggerConfetti() {
     const div = document.createElement('div');
     div.className = 'confetti';
     div.style.left = Math.random() * 100 + 'vw';
-    div.style.backgroundColor = Math.random() > 0.5 ? 'var(--accent)' : 'var(--green)';
+    div.style.backgroundColor = Math.random() > 0.5 ? 'var(--volt)' : (Math.random() > 0.5 ? '#0B0B0B' : 'var(--signal)');
     div.style.animationDelay = Math.random() * 2 + 's';
     document.body.appendChild(div);
     setTimeout(() => div.remove(), 3000);
@@ -462,10 +498,10 @@ function togglePassword() {
   
   if (pwdInput.type === 'password') {
     pwdInput.type = 'text';
-    toggleIcon.textContent = '🔒'; // Changes to a lock when visible
+    toggleIcon.textContent = 'HIDE';
   } else {
     pwdInput.type = 'password';
-    toggleIcon.textContent = '👁️'; // Changes back to eye when hidden
+    toggleIcon.textContent = 'SHOW';
   }
 }
 
@@ -499,16 +535,16 @@ function switchAuthView(targetView, email = '') {
       setTimeout(() => welcomeView.classList.add('active-view'), 10); 
     } 
     else if (targetView === 'login') {
-      submitBtn.textContent = 'Sign In';
+      submitBtn.textContent = 'Sign in';
       submitBtn.onclick = handleLogin;
-      subtitle.textContent = 'Sign In to Continue';
+      subtitle.textContent = 'Sign in to continue';
       formView.style.display = 'block';
       setTimeout(() => formView.classList.add('active-view'), 10);
     } 
     else if (targetView === 'signup') {
-      submitBtn.textContent = 'Create Account';
+      submitBtn.textContent = 'Create account';
       submitBtn.onclick = handleSignUp;
-      subtitle.textContent = 'Create Your Ledger';
+      subtitle.textContent = 'Create your ledger';
       formView.style.display = 'block';
       setTimeout(() => formView.classList.add('active-view'), 10);
     }

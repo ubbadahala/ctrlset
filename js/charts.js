@@ -1,3 +1,4 @@
+let lastChartInstance = null;
 let chartRange = '4w';
 let activeChartMuscle = 'All';
 
@@ -9,22 +10,37 @@ let activeChartMuscle = 'All';
 // otherwise stay unreadable (e.g. neon yellow axis labels) in light mode.
 function chartThemeColors() {
   const isLight = document.body.classList.contains('light-mode');
+  const css = n => getComputedStyle(document.body).getPropertyValue(n).trim();
   return {
-    tickColor: isLight ? '#57621f' : 'var(--accent)',       // matches --accent's light/dark tuning
-    tickColorGreen: isLight ? '#5f8a52' : 'var(--green)',  // matches --green's light/dark tuning
-    axisLabelColor: isLight ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.4)',
-    gridColor: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.05)',
-    tooltipBg: isLight ? '#ffffff' : '#111',
-    tooltipBorder: isLight ? 'rgba(0,0,0,0.15)' : '#2a2a2a',
-    tooltipTitle: isLight ? '#1c1a16' : 'var(--accent)',
-    tooltipBody: isLight ? '#1c1a16' : '#f2f0ec',
-    mutedColor: isLight ? '#5c584f' : '#a8a49b'
+    isLight,
+    ink: isLight ? '#0B0B0B' : '#F2F2EA',          // line / bar colour
+    stroke: isLight ? '#0B0B0B' : '#000000',        // outline around points & bars
+    volt: '#D4FF00',
+    lineColor: isLight ? '#0B0B0B' : '#D4FF00',
+    fillColor: isLight ? 'rgba(212,255,0,.35)' : 'rgba(212,255,0,.16)',
+    axisLabelColor: isLight ? '#8A8A84' : '#8A8A82',
+    gridColor: isLight ? '#E6E6E0' : '#2A2A27',
+    tooltipBg: isLight ? '#0B0B0B' : '#000000',
+    tooltipTitle: '#D4FF00',
+    tooltipBody: '#FFFFFF',
+    signal: '#FF3B1F',
+    go: isLight ? '#0A7F4F' : '#5BE3A0',
+    font: css('--body') || 'system-ui, sans-serif',
+    mono: css('--mono') || 'monospace'
+  };
+}
+
+function baseTooltip(tc) {
+  return {
+    backgroundColor: tc.tooltipBg, titleColor: tc.tooltipTitle, bodyColor: tc.tooltipBody,
+    padding: 9, cornerRadius: 8, displayColors: false,
+    titleFont: { family: tc.mono, weight: '700' }, bodyFont: { family: tc.font }
   };
 }
 
 function renderChart() {
   const canvas = document.getElementById('volumeChart');
-  const wrap = canvas?.closest('.chart-wrap');
+  const wrap = canvas?.closest('.cw');
   if (!canvas || !wrap) return;
   const tc = chartThemeColors();
 
@@ -52,7 +68,7 @@ function renderChart() {
   const filtered = workouts.filter(w => w.date >= cutoffStr);
 
   if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
-  const existingEmpty = wrap.querySelector('.empty-state');
+  const existingEmpty = wrap.querySelector('.empty-inline');
   if (existingEmpty) existingEmpty.remove();
 
   // Rebuild muscle filter tabs from exercises in range
@@ -63,7 +79,7 @@ function renderChart() {
   if (filterContainer) {
     filterContainer.innerHTML = ['All', ...allMusclesInRange].map(m => `
       <button class="chart-btn chart-muscle-btn ${m === activeChartMuscle ? 'active' : ''}"
-        onclick="setChartMuscle('${m}', this)">${m}</button>
+        data-m="${escapeAttr(m)}" onclick="setChartMuscle(this.dataset.m, this)">${escapeHtml(m)}</button>
     `).join('');
   }
 
@@ -77,7 +93,7 @@ function renderChart() {
 
   if (!displayData.length) {
     canvas.style.display = 'none';
-    wrap.insertAdjacentHTML('beforeend', '<div class="empty-state">No data for this period.</div>');
+    wrap.insertAdjacentHTML('beforeend', '<div class="empty-inline">No data for this period.</div>');
     document.getElementById('chartLegend').innerHTML = '';
     return;
   }
@@ -91,21 +107,22 @@ function renderChart() {
     ? [...new Set(displayData.flatMap(w => w.exercises.map(e => e.muscle || 'Other')))]
     : [activeChartMuscle];
 
+  // Solid, outlined fills (the outline is the theme stroke colour)
   const palette = {
-    'Chest':      { bg: 'rgba(224,138,62,0.7)',   border: 'var(--accent)' },
-    'Back':       { bg: 'rgba(201,105,79,0.7)',   border: 'var(--accent2)' },
-    'Shoulders':  { bg: 'rgba(127,174,110,0.7)',   border: 'var(--green)' },
-    'Arms':       { bg: 'rgba(100,180,255,0.7)',  border: '#64b4ff' },
-    'Legs':       { bg: 'rgba(200,100,255,0.7)',  border: '#c864ff' },
-    'Core':       { bg: 'rgba(255,200,50,0.7)',   border: '#ffc832' },
-    'Full Body':  { bg: 'rgba(255,255,255,0.5)',  border: '#ffffff' },
-    'Cardio':     { bg: 'rgba(255,80,80,0.7)',    border: '#ff5050' },
-    'Other':      { bg: 'rgba(150,146,138,0.5)',  border: '#a8a49b' },
+    'Chest':      { bg: '#D4FF00' },
+    'Back':       { bg: tc.isLight ? '#0B0B0B' : '#F2F2EA' },
+    'Shoulders':  { bg: '#FF3B1F' },
+    'Arms':       { bg: tc.isLight ? '#0A7F4F' : '#5BE3A0' },
+    'Legs':       { bg: '#7C7C75' },
+    'Core':       { bg: '#FFB800' },
+    'Full Body':  { bg: '#B9B9B0' },
+    'Cardio':     { bg: '#2F6FED' },
+    'Other':      { bg: '#D0D0C8' },
   };
 
   // Volume per muscle group per date — from exercise.muscle
   const datasets = muscleGroups.map(muscle => {
-    const c = palette[muscle] || { bg: 'rgba(200,200,200,0.5)', border: '#ccc' };
+    const c = palette[muscle] || { bg: '#D0D0C8' };
     return {
       label: muscle,
       data: allDates.map(date => {
@@ -117,7 +134,7 @@ function renderChart() {
         return vol || null;
       }),
       backgroundColor: c.bg,
-      borderColor: c.border,
+      borderColor: tc.stroke,
       borderWidth: 1.5,
       borderRadius: 4,
       stack: 'volume',
@@ -126,8 +143,8 @@ function renderChart() {
 
   // Legend
   document.getElementById('chartLegend').innerHTML = muscleGroups.map(m => {
-    const c = palette[m] || { border: '#ccc' };
-    return `<div class="legend-item"><span style="width:10px;height:10px;border-radius:50%;background:${c.border};box-shadow:0 0 4px ${c.border};display:inline-block;"></span> ${m}</div>`;
+    const c = palette[m] || { bg: '#D0D0C8' };
+    return `<div class="legend-item"><span class="legend-dot" style="background:${c.bg}"></span>${escapeHtml(m)}</div>`;
   }).join('');
 
   chartInstance = new Chart(canvas, {
@@ -135,18 +152,14 @@ function renderChart() {
     data: { labels: allDates.map(d => formatDate(d)), datasets },
     options: {
       responsive: true,
+      maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
-        tooltip: {
-          backgroundColor: tc.tooltipBg, borderColor: tc.tooltipBorder, borderWidth: 1,
-          titleColor: tc.tooltipTitle, bodyColor: tc.tooltipBody,
-          titleFont: { family: 'JetBrains Mono' }, bodyFont: { family: 'JetBrains Mono' },
-          callbacks: { label: ctx => `${ctx.dataset.label}: ${Math.round(ctx.raw || 0).toLocaleString()} kg` }
-        }
+        tooltip: { ...baseTooltip(tc), callbacks: { label: ctx => `${ctx.dataset.label}: ${Math.round(ctx.raw || 0).toLocaleString()} kg` } }
       },
       scales: {
-        x: { stacked: true, grid: { display: false }, ticks: { color: tc.axisLabelColor, font: { family: 'JetBrains Mono', size: 9 } } },
-        y: { stacked: true, grid: { color: tc.gridColor }, ticks: { color: tc.tickColor, font: { family: 'JetBrains Mono', size: 9 }, callback: v => v.toLocaleString() + ' kg' } }
+        x: { stacked: true, grid: { display: false }, ticks: { color: tc.axisLabelColor, maxTicksLimit: 6, maxRotation: 0, font: { family: tc.mono, size: 9 } } },
+        y: { stacked: true, grid: { color: tc.gridColor }, border: { display: false }, ticks: { color: tc.axisLabelColor, maxTicksLimit: 5, font: { family: tc.mono, size: 9 }, callback: v => formatCompact(v) } }
       }
     }
   });
@@ -255,45 +268,59 @@ function renderBodyweightChart() {
       datasets: [{
         label: 'Bodyweight (kg)',
         data,
-        borderColor: 'var(--green)',
-        backgroundColor: 'rgba(127,174,110,0.08)',
+        borderColor: tc.lineColor,
+        backgroundColor: tc.fillColor,
         borderWidth: 2.5,
-        pointBackgroundColor: 'var(--green)',
-        pointRadius: 4,
+        pointBackgroundColor: tc.volt,
+        pointBorderColor: tc.stroke,
+        pointBorderWidth: 2,
+        pointRadius: 3.5,
         pointHoverRadius: 6,
-        tension: 0.35,
+        tension: 0.25,
         fill: true,
       }]
     },
     options: {
       responsive: true,
+      maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
-        tooltip: {
-          backgroundColor: tc.tooltipBg,
-          borderColor: tc.tooltipBorder,
-          borderWidth: 1,
-          titleColor: tc.tickColorGreen,
-          bodyColor: tc.tooltipBody,
-          titleFont: { family: 'JetBrains Mono' },
-          bodyFont: { family: 'JetBrains Mono' },
-          callbacks: { label: ctx => `${ctx.raw} kg` }
-        }
+        tooltip: { ...baseTooltip(tc), callbacks: { label: ctx => `${ctx.raw} kg` } }
       },
       scales: {
-        x: {
-          grid: { display: false },
-          ticks: { color: tc.axisLabelColor, font: { family: 'JetBrains Mono', size: 9 } }
-        },
-        y: {
-          min: minBW,
-          max: maxBW,
-          grid: { color: tc.gridColor },
-          ticks: { color: tc.tickColorGreen, font: { family: 'JetBrains Mono', size: 9 }, callback: v => v + ' kg' }
-        }
+        x: { grid: { display: false }, ticks: { color: tc.axisLabelColor, maxTicksLimit: 5, maxRotation: 0, font: { family: tc.mono, size: 9 } } },
+        y: { min: minBW, max: maxBW, grid: { color: tc.gridColor }, border: { display: false }, ticks: { color: tc.axisLabelColor, maxTicksLimit: 4, font: { family: tc.mono, size: 9 }, callback: v => v + 'kg' } }
       }
     }
   });
+}
+
+// Progress hero: the headline number for the exercise picked below.
+function renderProgressHero(name, points) {
+  const lbl = document.getElementById('progLabel');
+  const big = document.getElementById('progBig');
+  const fl = document.getElementById('progFootL');
+  const fr = document.getElementById('progFootR');
+  if (!lbl) return;
+  if (!name || !points || !points.length) {
+    lbl.textContent = 'Est. 1RM';
+    big.textContent = '—';
+    fl.textContent = 'Log a workout to see your trend';
+    fr.textContent = '';
+    return;
+  }
+  const first = points[0];
+  const best = points.reduce((a, b) => b.e1rm > a.e1rm ? b : a);
+  lbl.textContent = `${name} · est. 1RM`;
+  big.textContent = Math.round(best.e1rm);
+  fl.textContent = `${formatShortDate(first.date)}: ${Math.round(first.e1rm)} kg`;
+
+  const pct = first.e1rm > 0 ? Math.round(((best.e1rm - first.e1rm) / first.e1rm) * 100) : 0;
+  if (points.length < 2 || pct <= 0) { fr.textContent = ''; return; }
+  const days = Math.max(1, Math.round((new Date(best.date + 'T00:00:00') - new Date(first.date + 'T00:00:00')) / 86400000));
+  const months = Math.round(days / 30.44);
+  const span = months >= 1 ? `${months} month${months === 1 ? '' : 's'}` : `${days} day${days === 1 ? '' : 's'}`;
+  fr.textContent = `+${pct}% in ${span}`;
 }
 
 function renderStrengthChart() {
@@ -308,84 +335,138 @@ function renderStrengthChart() {
 
   if (!workouts.length) {
     if (strengthSkeleton) strengthSkeleton.style.display = 'none';
+    if (strengthChartInstance) { strengthChartInstance.destroy(); strengthChartInstance = null; }
     if (card) card.style.display = 'none';
+    renderProgressHero('', []);
     return;
   }
   if (card) card.style.display = '';
   if (strengthSkeleton) strengthSkeleton.style.display = 'none';
   if (strengthContent) strengthContent.style.display = '';
 
-  const wrap = canvas.closest('.chart-wrap');
-  const existingEmpty = wrap?.querySelector('.empty-state');
+  const wrap = canvas.closest('.cw');
+  const existingEmpty = wrap?.querySelector('.empty-inline');
   if (existingEmpty) existingEmpty.remove();
 
   const name = picker.value;
+  const sub = document.getElementById('strengthSub');
+  const count = document.getElementById('strengthCount');
+  if (strengthChartInstance) { strengthChartInstance.destroy(); strengthChartInstance = null; }
+
   if (!name) {
-    if (strengthChartInstance) { strengthChartInstance.destroy(); strengthChartInstance = null; }
     canvas.style.display = 'none';
-    wrap?.insertAdjacentHTML('beforeend', '<div class="empty-state">Pick an exercise above to see its progress.</div>');
+    if (count) count.textContent = '';
+    if (sub) sub.textContent = 'Pick an exercise to see its progress';
+    wrap?.insertAdjacentHTML('beforeend', '<div class="empty-inline">Pick an exercise above.</div>');
+    renderProgressHero('', []);
     return;
   }
 
-  // Best weight per session date
+  // Best set (by estimated 1RM) per session
   const points = workouts
     .filter(w => w.exercises.some(e => e.name.toLowerCase() === name.toLowerCase()))
     .map(w => {
-      const best = w.exercises
-        .filter(e => e.name.toLowerCase() === name.toLowerCase())
-        .reduce((a, b) => b.weight > a.weight ? b : a);
-      return { date: w.date, weight: best.weight, reps: best.reps };
+      const best = bestSetInWorkout(w, name);
+      return { date: w.date, weight: best.weight, reps: best.reps, e1rm: Math.round(calculate1RM(best.weight, best.reps) * 10) / 10 };
     })
     .sort((a, b) => new Date(a.date) - new Date(b.date));
 
-  if (strengthChartInstance) { strengthChartInstance.destroy(); strengthChartInstance = null; }
+  if (sub) sub.textContent = `Best estimated 1RM each ${name} session`;
+  renderProgressHero(name, points);
+
   if (!points.length) {
     canvas.style.display = 'none';
-    wrap?.insertAdjacentHTML('beforeend', '<div class="empty-state">No data for this exercise yet.</div>');
+    if (count) count.textContent = '';
+    wrap?.insertAdjacentHTML('beforeend', '<div class="empty-inline">No data for this exercise yet.</div>');
     return;
   }
   canvas.style.display = 'block';
-
-  // Mark PRs
-  let maxW = 0;
-  const isPR = points.map(p => { const pr = p.weight > maxW; if (pr) maxW = p.weight; return pr; });
+  if (count) count.textContent = `▲ ${points.length} session${points.length === 1 ? '' : 's'}`;
 
   strengthChartInstance = new Chart(canvas, {
     type: 'line',
     data: {
-      labels: points.map(p => formatDate(p.date)),
+      labels: points.map(p => formatShortDate(p.date)),
       datasets: [{
         label: name,
-        data: points.map(p => p.weight),
-        borderColor: 'var(--accent)',
-        backgroundColor: 'rgba(224,138,62,0.07)',
+        data: points.map(p => p.e1rm),
+        borderColor: tc.lineColor,
+        backgroundColor: tc.fillColor,
         borderWidth: 2.5,
-        pointBackgroundColor: points.map((_, i) => isPR[i] ? 'var(--accent)' : 'rgba(224,138,62,0.4)'),
-        pointRadius: points.map((_, i) => isPR[i] ? 6 : 4),
-        pointHoverRadius: 7,
-        tension: 0.3,
+        tension: 0.25,
         fill: true,
+        pointRadius: 3.5,
+        pointBackgroundColor: tc.volt,
+        pointBorderColor: tc.stroke,
+        pointBorderWidth: 2,
+        pointHoverRadius: 6
       }]
     },
     options: {
       responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: tc.tooltipBg, borderColor: tc.tooltipBorder, borderWidth: 1,
-          titleColor: tc.tickColor, bodyColor: tc.tooltipBody,
-          titleFont: { family: 'JetBrains Mono' }, bodyFont: { family: 'JetBrains Mono' },
+          ...baseTooltip(tc),
           callbacks: {
             label: ctx => {
               const p = points[ctx.dataIndex];
-              return `${p.weight} kg × ${p.reps} reps${isPR[ctx.dataIndex] ? ' 🏆 PR' : ''}`;
+              return [`Est. 1RM ${p.e1rm} kg`, `Best set ${p.weight} kg × ${p.reps}`];
             }
           }
         }
       },
       scales: {
-        x: { grid: { display: false }, ticks: { color: tc.axisLabelColor, font: { family: 'JetBrains Mono', size: 9 } } },
-        y: { grid: { color: tc.gridColor }, ticks: { color: tc.tickColor, font: { family: 'JetBrains Mono', size: 9 }, callback: v => v + ' kg' } }
+        x: { grid: { display: false }, ticks: { color: tc.axisLabelColor, maxTicksLimit: 5, maxRotation: 0, font: { family: tc.font, size: 10 } } },
+        y: { grid: { color: tc.gridColor }, border: { display: false }, ticks: { color: tc.axisLabelColor, maxTicksLimit: 4, font: { family: tc.font, size: 10 }, callback: v => v + 'kg' } }
+      }
+    }
+  });
+}
+
+// Volume of your five most recent sessions; the biggest bar is volt.
+function renderLastSessionsChart() {
+  const canvas = document.getElementById('lastChart');
+  const panel = canvas?.closest('.card');
+  if (!canvas) return;
+  const tc = chartThemeColors();
+  if (lastChartInstance) { lastChartInstance.destroy(); lastChartInstance = null; }
+
+  const recent = [...workouts].sort((a, b) => a.date.localeCompare(b.date)).slice(-5);
+  if (!recent.length) { if (panel) panel.style.display = 'none'; return; }
+  if (panel) panel.style.display = '';
+
+  const vols = recent.map(workoutVolume);
+  const top = Math.max(...vols);
+  const sub = document.getElementById('lastSub');
+  if (sub) sub.textContent = `Volume per workout, ${formatDateRange(recent[0].date, recent[recent.length - 1].date, '–')}`;
+
+  lastChartInstance = new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels: recent.map(w => formatShortDate(w.date)),
+      datasets: [{
+        data: vols,
+        backgroundColor: vols.map(v => v === top ? tc.volt : tc.ink),
+        borderColor: tc.stroke,
+        borderWidth: 2,
+        borderRadius: 6,
+        borderSkipped: false,
+        maxBarThickness: 38
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { grid: { display: false }, ticks: { color: tc.axisLabelColor, font: { family: tc.font, size: 10 } } },
+        y: { display: false, beginAtZero: true }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { ...baseTooltip(tc), callbacks: { label: i => Math.round(i.raw).toLocaleString() + ' kg' } }
       }
     }
   });
@@ -394,10 +475,17 @@ function renderStrengthChart() {
 function populateStrengthPicker() {
   const picker = document.getElementById('strengthExercisePicker');
   if (!picker) return;
-  const names = [...new Set(workouts.flatMap(w => w.exercises.map(e => e.name)))].sort();
-  const current = picker.value;
+  const counts = {};
+  workouts.forEach(w => new Set(w.exercises.map(e => e.name)).forEach(n => { counts[n] = (counts[n] || 0) + 1; }));
+  const names = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+  let current = picker.value;
+  // Default to the lift you've logged most often (ties: alphabetical)
+  if (!current || !counts[current]) {
+    current = names.slice().sort((a, b) => counts[b] - counts[a] || a.localeCompare(b))[0] || '';
+  }
   picker.innerHTML = '<option value="">Pick an exercise…</option>' +
-    names.map(n => `<option value="${n}" ${n === current ? 'selected' : ''}>${n}</option>`).join('');
+    names.map(n => `<option value="${escapeAttr(n)}">${escapeHtml(n)}</option>`).join('');
+  picker.value = current;
 }
 
 function renderRadarChart() {
@@ -438,27 +526,26 @@ function renderRadarChart() {
       datasets: [{
         label: 'Volume (kg)',
         data: Object.values(distribution),
-        backgroundColor: 'rgba(224,138,62,0.2)',
-        borderColor: 'var(--accent)',
-        pointBackgroundColor: 'var(--accent)',
-        borderWidth: 2
+        backgroundColor: tc.fillColor,
+        borderColor: tc.lineColor,
+        pointBackgroundColor: tc.volt,
+        pointBorderColor: tc.stroke,
+        pointBorderWidth: 2,
+        borderWidth: 2.5
       }]
     },
     options: {
+      responsive: true,
+      maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
-        tooltip: {
-          backgroundColor: tc.tooltipBg, borderColor: tc.tooltipBorder, borderWidth: 1,
-          titleColor: tc.tickColor, bodyColor: tc.tooltipBody,
-          titleFont: { family: 'JetBrains Mono' }, bodyFont: { family: 'JetBrains Mono' },
-          callbacks: { label: ctx => `${Math.round(ctx.raw).toLocaleString()} kg` }
-        }
+        tooltip: { ...baseTooltip(tc), callbacks: { label: ctx => `${Math.round(ctx.raw).toLocaleString()} kg` } }
       },
       scales: {
         r: {
           angleLines: { color: tc.gridColor },
           grid: { color: tc.gridColor },
-          pointLabels: { color: tc.mutedColor, font: { family: 'JetBrains Mono' } },
+          pointLabels: { color: tc.axisLabelColor, font: { family: tc.mono, size: 10 } },
           ticks: { display: false }
         }
       }
@@ -484,6 +571,7 @@ function toggleDetailedCharts() {
     bwChartInstance?.resize();
     strengthChartInstance?.resize();
     radarInstance?.resize();
+    lastChartInstance?.resize();
   };
 
   if (willOpen) {
@@ -545,23 +633,29 @@ function renderStagnationCard() {
     }
   });
 
+  const countEl = document.getElementById('stagnationCount');
   if (!stagnantList.length) {
     listEl.innerHTML = '';
+    if (countEl) countEl.textContent = '';
     if (emptyEl) emptyEl.style.display = 'block';
     return;
   }
   if (emptyEl) emptyEl.style.display = 'none';
+  if (countEl) countEl.textContent = `${stagnantList.length} lift${stagnantList.length === 1 ? '' : 's'}`;
 
-  listEl.innerHTML = stagnantList.map(s => `
-    <div class="stagnation-item">
-      <div>
-        <div class="stagnation-name">${s.name}</div>
-        <div class="stagnation-meta">${s.muscle || '—'} • stuck at ${s.weight}kg for 3+ sessions</div>
-      </div>
-      <div class="stagnation-suggestion">Try ${s.suggestion}kg</div>
+  const limit = stagnationShowAll ? stagnantList.length : 3;
+  const hidden = stagnantList.length - Math.min(limit, stagnantList.length);
+  listEl.innerHTML = stagnantList.slice(0, limit).map(s => `
+    <div class="plat">
+      <span><b>${escapeHtml(s.name)}</b> · ${s.weight} kg ×3+</span>
+      <span class="try">TRY ${s.suggestion}</span>
     </div>
-  `).join('');
+  `).join('') + (stagnantList.length > 3 ? `
+    <div class="plat"><span class="more">${hidden > 0 ? `+ ${hidden} more` : ''}</span><span class="all" onclick="toggleStagnationAll()">${stagnationShowAll ? 'SHOW LESS' : 'SEE ALL'} →</span></div>` : '');
 }
+
+let stagnationShowAll = false;
+function toggleStagnationAll() { stagnationShowAll = !stagnationShowAll; renderStagnationCard(); }
 
 function getMonthBounds(monthOffset) {
   const now = new Date();
@@ -686,4 +780,5 @@ function renderProgress() {
   renderBodyweightChart();
   populateStrengthPicker();
   renderStrengthChart();
+  renderLastSessionsChart();
 }

@@ -23,7 +23,7 @@ For the detailed, dated history of every update, see **[CHANGELOG.md](./CHANGELO
 
 ## 🛠️ Tech Stack
 
-* **Frontend:** Vanilla JavaScript (ES6+), HTML5, CSS3 (custom glassmorphism UI)
+* **Frontend:** Vanilla JavaScript (ES6+), HTML5, CSS3 (custom "Bold Athletic" design system — paper / ink / volt, light + dark)
 * **Backend:** Supabase (PostgreSQL, GoTrue Auth, Edge Functions)
 * **Data Visualization:** Chart.js
 * **Animation:** GSAP (tab transitions)

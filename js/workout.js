@@ -1,39 +1,42 @@
 let blockCount = 0;
 let loadCount = 0;
 
+const MUSCLE_CHOICES = ['', 'Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core', 'Full Body', 'Cardio'];
+
+function muscleOptionsHtml(selected) {
+  return MUSCLE_CHOICES
+    .map(m => `<option value="${m}" ${(selected || '') === m ? 'selected' : ''}>${m || 'Muscle…'}</option>`).join('');
+}
+
 function addExerciseBlock(ex = {}) {
   blockCount++;
   const bid = blockCount;
-  const muscleOptions = ['','Chest','Back','Shoulders','Arms','Legs','Core','Full Body','Cardio']
-    .map(m => `<option value="${m}" ${(ex.muscle||'')=== m?'selected':''}>${m||'Muscle…'}</option>`).join('');
 
   const block = document.createElement('div');
-  block.className = 'exercise-block';
+  block.className = 'ex exercise-block';
   block.id = 'exb-' + bid;
   block.innerHTML = `
-    <div class="exercise-block-header">
-      <div class="name-wrapper" style="position:relative;">
-        <input type="text" placeholder="Exercise name" value="${ex.name || ''}"
+    <div class="eh exercise-block-header">
+      <div class="name-wrapper">
+        <input class="ex-name" type="text" placeholder="Exercise name" value="${escapeAttr(ex.name || '')}"
           data-block="${bid}" data-field="name" autocomplete="off"
           oninput="onBlockNameInput(${bid}, this.value)"
           onfocus="onBlockNameInput(${bid}, this.value)"
           onkeydown="onExerciseNameKeydown(event, this)"
           onblur="validateExerciseNameField(this)">
-        <button class="history-peek-btn" onclick="peekHistoryBlock(${bid})">LOGS</button>
       </div>
-      <div class="muscle-select-wrap">
-        <select data-block="${bid}" data-field="muscle" style="font-size:0.78rem;padding:10px 8px;"
-          onchange="onBlockMuscleChange(${bid})">
-          ${muscleOptions}
-        </select>
-      </div>
-      <button class="btn-remove-block" onclick="removeExerciseBlock(${bid})" title="Remove exercise">✕</button>
+      <select class="tag-select ${ex.muscle ? '' : 'empty'}" data-block="${bid}" data-field="muscle" aria-label="Muscle group"
+        onchange="onBlockMuscleChange(${bid})">
+        ${muscleOptionsHtml(ex.muscle)}
+      </select>
+      <button class="btn-remove-block" onclick="removeExerciseBlock(${bid})" title="Remove exercise" aria-label="Remove exercise">✕</button>
     </div>
-    <div class="load-row-labels">
-      <span>Sets</span><span>Reps</span><span>Kg</span><span></span><span></span>
+    <div class="lastrow">
+      <div class="last" id="last-${bid}"></div>
+      <button class="history-peek-btn" onclick="peekHistoryBlock(${bid})" title="Recent history for this exercise">LOGS</button>
     </div>
     <div class="load-rows" id="loads-${bid}"></div>
-    <button class="btn-add-load" onclick="addLoadRow(${bid})">+ Add load</button>
+    <button class="addset btn-add-load" onclick="addLoadRow(${bid})">+ Add set</button>
   `;
   document.getElementById('exercisesList').appendChild(block);
 
@@ -49,6 +52,8 @@ function addExerciseBlock(ex = {}) {
   }
 }
 
+// One row = "N sets of R reps at W kg". Columns follow the mockup:
+// sets × | kg | reps | change-vs-last pill (or AUTO) | ✓ | remove.
 function addLoadRow(bid, ex = {}) {
   loadCount++;
   const lid = loadCount;
@@ -56,25 +61,20 @@ function addLoadRow(bid, ex = {}) {
   if (!container) return;
 
   const row = document.createElement('div');
-  row.className = 'load-row';
+  row.className = 'set load-row';
   row.id = `load-${bid}-${lid}`;
   row.innerHTML = `
-    <div style="position:relative">
-      <input type="number" inputmode="decimal" placeholder="S" data-field="sets" value="${ex.sets || ''}" style="padding:10px;">
-    </div>
-    <div style="position:relative">
-      <input type="number" inputmode="decimal" placeholder="R" data-field="reps" value="${ex.reps || ''}"
-        oninput="updateDeltaLoad(${bid},${lid})" style="padding:10px;">
-    </div>
-    <div class="weight-wrapper" style="position:relative">
-      <button class="predict-btn" onclick="predictLoadBlock(${bid},${lid})" style="font-size:0.7rem;">🪄</button>
-      <input type="number" inputmode="decimal" placeholder="Kg" data-field="weight" value="${ex.weight || ''}" step="0.5"
-        oninput="updateDeltaLoad(${bid},${lid})" style="padding:10px;padding-left:26px;">
-    </div>
-    <button class="btn-icon btn-confirm" style="margin-bottom:0;" onclick="logSetLoad(${bid},${lid})" title="Log set">✓</button>
-    <button class="btn-icon" style="margin-bottom:0;" onclick="removeLoadRow(${bid},${lid})" title="Remove load">✕</button>
+    <label class="i"><input type="number" inputmode="decimal" placeholder="1" data-field="sets" value="${ex.sets || ''}" aria-label="Sets"></label>
+    <label class="f"><input type="number" inputmode="decimal" placeholder="0" data-field="weight" value="${ex.weight || ''}" step="0.5"
+      oninput="updateDeltaLoad(${bid},${lid})" aria-label="Weight in kg"><small>kg</small></label>
+    <label class="f"><input type="number" inputmode="decimal" placeholder="0" data-field="reps" value="${ex.reps || ''}"
+      oninput="updateDeltaLoad(${bid},${lid})" aria-label="Reps"><small>reps</small></label>
+    <button type="button" class="d plain" onclick="onDeltaSlotClick(${bid},${lid})"></button>
+    <button class="chk btn-confirm" onclick="logSetLoad(${bid},${lid})" title="Log set" aria-label="Log set">✓</button>
+    <button class="rm btn-icon-plain" onclick="removeLoadRow(${bid},${lid})" title="Remove row" aria-label="Remove row">✕</button>
   `;
   container.appendChild(row);
+  updateDeltaLoad(bid, lid);
 }
 
 function removeLoadRow(bid, lid) {
@@ -107,7 +107,8 @@ function applyExerciseAutoFill(bid, value) {
   const inputEl = document.querySelector(`#exb-${bid} [data-field="name"]`);
   const val = value.trim().toLowerCase();
 
-  if (!val) { if (inputEl) clearInjuryWarning(inputEl); return; }
+  updateLastTimeLine(bid, value.trim());
+  if (!val) { if (inputEl) clearInjuryWarning(inputEl); refreshBlockDeltas(bid); return; }
 
   const match = exercisesDB.find(ex => ex.name.toLowerCase() === val);
 
@@ -116,10 +117,15 @@ function applyExerciseAutoFill(bid, value) {
     else clearInjuryWarning(inputEl);
   }
 
-  if (!match || !match.muscle) return;
-  const sel = document.querySelector(`#exb-${bid} [data-field="muscle"]`);
-  if (sel && !sel.value) sel.value = match.muscle;
-  // Update deltas on all load rows
+  if (match && match.muscle) {
+    const sel = document.querySelector(`#exb-${bid} [data-field="muscle"]`);
+    if (sel && !sel.value) sel.value = match.muscle;
+    onBlockMuscleChange(bid);
+  }
+  refreshBlockDeltas(bid);
+}
+
+function refreshBlockDeltas(bid) {
   document.querySelectorAll(`#loads-${bid} .load-row`).forEach(row => {
     const lid = row.id.split('-')[2];
     updateDeltaLoad(bid, lid);
@@ -127,7 +133,27 @@ function applyExerciseAutoFill(bid, value) {
 }
 
 function onBlockMuscleChange(bid) {
-  // Just re-run delta so colour can update
+  const sel = document.querySelector(`#exb-${bid} [data-field="muscle"]`);
+  if (sel) sel.classList.toggle('empty', !sel.value);
+}
+
+// "Last time: 60 kg × 10, 10, 10 · best est. 1RM 80 kg"
+function updateLastTimeLine(bid, name) {
+  const el = document.getElementById('last-' + bid);
+  if (!el) return;
+  const key = (name || '').toLowerCase();
+  const w = key ? workouts.find(x => x.exercises.some(e => e.name.toLowerCase() === key)) : null;
+  if (!w) { el.textContent = ''; return; }
+
+  const rows = w.exercises.filter(e => e.name.toLowerCase() === key);
+  const groups = [];
+  rows.forEach(r => {
+    let g = groups.find(x => x.w === r.weight);
+    if (!g) { g = { w: r.weight, reps: [] }; groups.push(g); }
+    for (let i = 0; i < Math.max(1, r.sets); i++) g.reps.push(r.reps);
+  });
+  const best = Math.round(Math.max(...rows.map(r => calculate1RM(r.weight, r.reps))));
+  el.textContent = `Last time: ${groups.map(g => `${g.w} kg × ${g.reps.join(', ')}`).join(' · ')} · best est. 1RM ${best} kg`;
 }
 
 // Same behavior as onBlockNameInput, but scoped to the edit-workout modal's
@@ -176,8 +202,8 @@ function showExerciseSuggestions(inputEl, query) {
 
   if (!matches.length) {
     dropdown.innerHTML = q
-      ? `<div class="exercise-suggestion-empty">No match for "${escapeHtml(query.trim())}", add it in Settings first</div>`
-      : `<div class="exercise-suggestion-empty">No exercises yet, add some in Settings</div>`;
+      ? `<div class="exercise-suggestion-empty">No match for "${escapeHtml(query.trim())}" — add it in Settings first</div>`
+      : `<div class="exercise-suggestion-empty">No exercises yet — add some in Settings</div>`;
     dropdown.style.display = 'block';
     return;
   }
@@ -252,7 +278,7 @@ function showExerciseNameWarning(inputEl, val) {
     warn.className = 'exercise-name-warning';
     header.insertAdjacentElement('afterend', warn);
   }
-  warn.innerHTML = `"${escapeHtml(val)}" isn't in your list. <a href="#" onmousedown="event.preventDefault(); goAddExerciseInSettings('${escapeHtml(val).replace(/'/g, "\\'")}')">add it in Settings</a> first`;
+  warn.innerHTML = `"${escapeHtml(val)}" isn't in your list — <a href="#" onmousedown="event.preventDefault(); goAddExerciseInSettings('${escapeHtml(val).replace(/'/g, "\\'")}')">add it in Settings</a> first`;
 }
 
 function clearExerciseNameWarning(inputEl) {
@@ -276,7 +302,7 @@ function showInjuryWarning(inputEl, note) {
     warn.className = 'exercise-injury-warning';
     header.insertAdjacentElement('afterend', warn);
   }
-  warn.innerHTML = `⚠️ ${escapeHtml(note)}`;
+  warn.textContent = `Caution: ${note}`;
 }
 
 function clearInjuryWarning(inputEl) {
@@ -287,15 +313,14 @@ function clearInjuryWarning(inputEl) {
 function goAddExerciseInSettings(name) {
   const settingsTabBtn = document.querySelector('.tab[onclick*="settings"]');
   switchTab('settings', settingsTabBtn);
-  // switchTab() now animates via a GSAP timeline (2 x 0.18s = 360ms total)
-  // instead of switching instantly, so this needs to wait past that or
-  // the field won't be visible/focusable yet.
+  // switchTab() animates (2 x 0.18s) — wait past that, then open the
+  // Exercise database sheet with the name pre-filled.
   setTimeout(() => {
+    openModal('exerciseDbModal');
     const input = document.getElementById('newExerciseInput');
     if (!input) return;
     input.value = name;
-    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    input.focus();
+    setTimeout(() => input.focus(), 350);
   }, 380);
 }
 
@@ -317,61 +342,57 @@ function incrementSetCounterLoad(bid, lid) {
   if (!badge) {
     badge = document.createElement('span');
     badge.className = 'set-counter';
-    btn.style.position = 'relative';
     btn.appendChild(badge);
   }
+  btn.classList.add('on');
   const current = parseInt(badge.dataset.sets || '0') + 1;
   badge.dataset.sets = current;
   badge.textContent = `S${current}`;
 }
 
+// The 4th column of a set row: a change-vs-last pill once weight is entered,
+// or an AUTO (suggest weight) button while it is still empty.
 function updateDeltaLoad(bid, lid) {
   const block = document.getElementById('exb-' + bid);
   const row = document.getElementById(`load-${bid}-${lid}`);
   if (!block || !row) return;
+  const slot = row.querySelector('.d');
+  if (!slot) return;
 
   const name = block.querySelector('[data-field="name"]').value.trim();
-  const reps = parseInt(row.querySelector('[data-field="reps"]').value) || 0;
+  const reps = parseFloat(row.querySelector('[data-field="reps"]').value) || 0;
   const weight = parseFloat(row.querySelector('[data-field="weight"]').value) || 0;
-  
-  // Helper to cleanly remove deltas and reset margin
-  const clearDeltas = () => {
-    row.classList.remove('has-deltas');
-    row.querySelectorAll('.delta-box').forEach(el => el.remove());
-  };
 
-  if (!name || !workouts.length) return clearDeltas();
+  const plain = () => { slot.className = 'd plain'; slot.innerHTML = ''; slot.title = ''; };
 
-  const recentWorkout = workouts.find(w => w.exercises.some(e => e.name.toLowerCase() === name.toLowerCase()));
-  if (!recentWorkout) return clearDeltas();
+  if (!weight) {
+    if (name) { slot.className = 'd wand'; slot.textContent = 'AUTO'; slot.title = 'Suggest a weight from your history'; }
+    else plain();
+    return;
+  }
 
-  // THE FIX:
-  const best = recentWorkout.exercises
-    .filter(e => e.name.toLowerCase() === name.toLowerCase())
-    .reduce((a, b) => calculate1RM(a.weight, a.reps) >= calculate1RM(b.weight, b.reps) ? a : b);
+  const recentWorkout = name ? workouts.find(w => w.exercises.some(e => e.name.toLowerCase() === name.toLowerCase())) : null;
+  if (!recentWorkout) return plain();
 
-  renderDeltaLabel(row.querySelector('[data-field="reps"]').parentElement, reps - best.reps, 'r');
-  renderDeltaLabel(row.querySelector('[data-field="weight"]').parentElement, weight - best.weight, 'kg');
-  
-  // Triggers the CSS to expand the margin
-  row.classList.add('has-deltas');
+  const best = bestSetInWorkout(recentWorkout, name);
+  const wDiff = Math.round((weight - best.weight) * 100) / 100;
+  const rDiff = reps ? reps - best.reps : 0;
+  const sgn = v => (v > 0 ? '+' : '');
+
+  slot.title = `Compared with ${best.weight} kg × ${best.reps} last time`;
+  let main, second = '', dir;
+  if (wDiff !== 0) { main = `${sgn(wDiff)}${wDiff}kg`; dir = wDiff; if (rDiff !== 0) second = `${sgn(rDiff)}${rDiff}r`; }
+  else if (rDiff !== 0) { main = `${sgn(rDiff)}${rDiff}r`; dir = rDiff; }
+  else { main = '= last'; dir = 0; }
+
+  slot.className = 'd plain ' + (dir > 0 ? 'up' : dir < 0 ? 'dn' : 'eq');
+  slot.innerHTML = `<span>${main}</span>${second ? `<span>${second}</span>` : ''}`;
 }
 
-function renderDeltaLabel(parent, val, unit) {
-  let el = parent.querySelector('.delta-box');
-  if (!el) {
-    el = document.createElement('span');
-    el.className = 'delta-box';
-    parent.appendChild(el);
-  }
-  
-  if (val === 0) {
-    el.innerHTML = `<span class="delta-neutral">= last</span>`;
-  } else {
-    const cls = val > 0 ? 'delta-pos' : 'delta-neg';
-    const sign = val > 0 ? '+' : '';
-    el.innerHTML = `<span class="${cls}">${sign}${val}${unit}</span>`;
-  }
+function onDeltaSlotClick(bid, lid) {
+  const row = document.getElementById(`load-${bid}-${lid}`);
+  if (!row) return;
+  if (!(parseFloat(row.querySelector('[data-field="weight"]').value) > 0)) predictLoadBlock(bid, lid);
 }
 
 function predictLoadBlock(bid, lid) {
@@ -397,20 +418,20 @@ function predictLoadBlock(bid, lid) {
 
   const last = historyBestSets[0]; // Now this correctly points to the PR set of your last session!
   let suggestion = last.weight;
-  let statusMsg = '', statusColor = 'var(--accent)';
+  let statusMsg = '', statusColor = 'var(--volt)';
 
   const stagnant = isStagnant(historyBestSets);
     
   if (stagnant) {
     suggestion = Math.floor((last.weight * 0.9) * 2) / 2;
-    statusMsg = `⚠️ Stagnation detected. Deloading to ${suggestion}kg.`;
-    statusColor = 'var(--warning)';
+    statusMsg = `Stagnation detected. Deloading to ${suggestion}kg.`;
+    statusColor = 'var(--warn)';
   } else if (last.reps >= 8) {
     const isLeg = last.muscle === 'Legs' ||
       ['legs','quads','glutes','hamstrings','squat','leg press','calf'].some(m => name.toLowerCase().includes(m));
     suggestion += isLeg ? 5 : 2.5;
-    statusMsg = `🔥 Target hit! Increasing to ${suggestion}kg.`;
-    statusColor = 'var(--green)';
+    statusMsg = `Target hit! Increasing to ${suggestion}kg.`;
+    statusColor = 'var(--go)';
   } else {
     statusMsg = `Stay at ${suggestion}kg, aim for 8+ reps.`;
     statusColor = 'var(--muted)';
@@ -418,9 +439,9 @@ function predictLoadBlock(bid, lid) {
 
   weightInput.value = suggestion;
   updateDeltaLoad(bid, lid);
-  weightInput.animate([
-    { boxShadow: `0 0 8px ${statusColor}`, transform: 'scale(1.05)' },
-    { boxShadow: 'none', transform: 'scale(1)' }
+  (weightInput.closest('.f') || weightInput).animate([
+    { boxShadow: `0 0 0 4px ${statusColor}`, transform: 'scale(1.05)' },
+    { boxShadow: '0 0 0 0 transparent', transform: 'scale(1)' }
   ], { duration: 500, easing: 'ease-out' });
   toast(statusMsg);
 }
@@ -470,6 +491,31 @@ function dismissRepeatWorkoutModal() {
   _gsapCloseOverlay(overlay, () => overlay.classList.remove('active'));
 }
 
+// Rebuilds the exercise blocks from a past workout: sets/reps carry over,
+// weights start blank so today's numbers are entered on purpose.
+function applyRoutineSource(source) {
+  document.getElementById('wName').value = source.name;
+  // Date is intentionally left as-is (today, or the running session's date).
+  document.getElementById('exercisesList').innerHTML = '';
+  blockCount = 0; loadCount = 0;
+
+  const grouped = {};
+  source.exercises.forEach(e => {
+    const key = e.name.toLowerCase();
+    if (!grouped[key]) grouped[key] = { name: e.name, muscle: e.muscle, loads: [] };
+    grouped[key].loads.push({ sets: e.sets, reps: e.reps, weight: '' });
+  });
+
+  Object.values(grouped).forEach(group => {
+    addExerciseBlock({ name: group.name, muscle: group.muscle });
+    const bid = blockCount;
+    const loadContainer = document.getElementById('loads-' + bid);
+    if (loadContainer) loadContainer.innerHTML = '';
+    group.loads.forEach(load => addLoadRow(bid, load));
+  });
+  renderRoutineChips();
+}
+
 function loadRepeatWorkout() {
   const name = document.getElementById('repeatWorkoutPicker').value;
   if (!name) return;
@@ -479,51 +525,115 @@ function loadRepeatWorkout() {
   const source = workouts.find(w => w.name === name);
   if (!source) return;
 
-  const applyRepeat = () => {
-    document.getElementById('wName').value = source.name;
-    // Date is intentionally left as-is — today by default, or the running
-    // session's start date — rather than copying the source workout's date.
-
-    document.getElementById('exercisesList').innerHTML = '';
-    blockCount = 0; loadCount = 0;
-
-    // Regroup the source workout's flat exercises into UI blocks, same
-    // pattern checkAndRestoreDraft() uses. Sets/reps carry over; weight
-    // starts blank so today's numbers aren't silently copied from last time.
-    const grouped = {};
-    source.exercises.forEach(e => {
-      const key = e.name.toLowerCase();
-      if (!grouped[key]) grouped[key] = { name: e.name, muscle: e.muscle, loads: [] };
-      grouped[key].loads.push({ sets: e.sets, reps: e.reps, weight: '' });
-    });
-
-    Object.values(grouped).forEach(group => {
-      addExerciseBlock({ name: group.name, muscle: group.muscle });
-      const bid = blockCount;
-      const loadContainer = document.getElementById('loads-' + bid);
-      if (loadContainer) loadContainer.innerHTML = '';
-      group.loads.forEach(load => addLoadRow(bid, load));
-    });
-
-    dismissRepeatWorkoutModal();
-    toast(`Loaded "${source.name}", set today's weights 💪`);
-  };
-
   dismissRepeatWorkoutModal();
+  confirmReplaceThen(() => {
+    setCustomNameMode(false);
+    applyRoutineSource(source);
+    toast(`Loaded "${source.name}". Set today's weights.`, '💪');
+  });
+}
 
-  // Warn before clobbering exercises already entered in an active session
-  if (sessionStartTime && document.querySelectorAll('.exercise-block').length > 0) {
+// Warn before clobbering exercises already entered (running session or typed weights)
+function confirmReplaceThen(apply) {
+  if (sessionStartTime || hasEnteredWeights()) {
     showConfirm({
       icon: '⚠️',
-      title: 'Replace Current Exercises?',
-      body: 'You have exercises already entered this session. Loading a repeat workout will replace them.',
+      title: 'Replace current exercises?',
+      body: 'You have numbers entered already. Loading a routine will replace them.',
       confirmLabel: 'Replace',
       danger: true,
-      onConfirm: applyRepeat
+      onConfirm: apply
     });
   } else {
-    applyRepeat();
+    apply();
   }
+}
+
+function hasEnteredWeights() {
+  return [...document.querySelectorAll('#exercisesList [data-field="weight"]')].some(i => parseFloat(i.value) > 0);
+}
+
+// ── Routine chips + the big Start button ──
+let customNameMode = false;
+
+function setCustomNameMode(on) {
+  customNameMode = !!on;
+  document.getElementById('customNameRow').style.display = customNameMode ? 'block' : 'none';
+}
+
+function toggleCustomName(force) {
+  setCustomNameMode(force === undefined ? !customNameMode : force);
+  renderRoutineChips();
+  if (customNameMode) {
+    const input = document.getElementById('wName');
+    input.focus();
+    input.select();
+  }
+}
+
+function onWorkoutNameInput() {
+  renderRoutineChips();
+  if (sessionStartTime) updateLastSessionInfo(document.getElementById('wName').value.trim());
+}
+
+function renderRoutineChips() {
+  const wrap = document.getElementById('routineChips');
+  if (!wrap) return;
+  const cur = (document.getElementById('wName').value || '').trim().toLowerCase();
+  const all = recentRoutineNames(workouts, 60);
+
+  let names = all.slice(0, 3);
+  const curInAll = all.find(n => n.toLowerCase() === cur);
+  if (cur && curInAll && !names.some(n => n.toLowerCase() === cur)) names = [curInAll, ...names.slice(0, 2)];
+
+  wrap.innerHTML =
+    names.map(n => `<button class="chip ${n.toLowerCase() === cur && !customNameMode ? 'on' : ''}" data-name="${escapeAttr(n)}" onclick="selectRoutine(this.dataset.name)">${escapeHtml(n)}</button>`).join('') +
+    (all.length > 3 ? `<button class="chip" onclick="openRepeatWorkoutModal()">More…</button>` : '') +
+    `<button class="chip ${customNameMode ? 'on' : ''}" onclick="toggleCustomName()">+ New</button>` +
+    `<button class="chip" onclick="openRestDayModal()">+ Rest day</button>`;
+
+  updateGoButton();
+}
+
+function selectRoutine(name) {
+  const cur = (document.getElementById('wName').value || '').trim().toLowerCase();
+  if (name.toLowerCase() === cur && !customNameMode) return;
+  const source = workouts.find(w => w.name === name);
+  confirmReplaceThen(() => {
+    setCustomNameMode(false);
+    if (source) applyRoutineSource(source);
+    else { document.getElementById('wName').value = name; renderRoutineChips(); }
+    if (sessionStartTime) updateLastSessionInfo(name);
+  });
+}
+
+function updateGoButton() {
+  const k = document.getElementById('goK');
+  const w = document.getElementById('goW');
+  if (!k || !w) return;
+  if (sessionStartTime) { k.textContent = 'Session live · tap to finish'; return; }
+
+  const name = (document.getElementById('wName').value || '').trim();
+  if (!name) { k.textContent = 'Pick a routine'; w.textContent = 'Start Session'; return; }
+
+  const last = workouts.find(x => x.name.toLowerCase() === name.toLowerCase());
+  const isNext = suggestNextRoutine(workouts).toLowerCase() === name.toLowerCase();
+  k.textContent = last
+    ? (isNext ? `Up next · repeat ${formatShortDate(last.date)}` : `Last done ${formatShortDate(last.date)}`)
+    : 'New routine';
+  w.textContent = `Start ${name}`;
+}
+
+// After data loads (or a workout is saved), pre-select the routine that is
+// due next — but never overwrite a draft, a running session, or typed work.
+function autoSelectUpNext() {
+  if (sessionStartTime || localStorage.getItem('ctrlset_draft')) return;
+  if ((document.getElementById('wName').value || '').trim()) return;
+  const typed = [...document.querySelectorAll('#exercisesList [data-field="name"]')].some(i => i.value.trim());
+  if (typed) return;
+  const name = suggestNextRoutine(workouts);
+  const source = name && workouts.find(w => w.name === name);
+  if (source) applyRoutineSource(source);
 }
 
 function getUnknownExerciseNames(names) {
@@ -555,7 +665,7 @@ async function saveWorkout(durationMins) {
   }
 
   if (!currentUser) return toast('Not logged in!');
-  toast('Saving to cloud... ☁️');
+  toast('Saving to cloud…', '☁️');
 
   const previousUnlockedIds = getUnlockedAchievementIds();
 
@@ -626,11 +736,7 @@ async function saveWorkout(durationMins) {
     clearInterval(sessionClockInterval);
     sessionClockInterval = null;
     sessionStartTime = null;
-    document.getElementById('sessionBar').classList.remove('active');
-    document.getElementById('sessionClock').textContent = '00:00';
-    const btn = document.getElementById('sessionToggleBtn');
-    btn.textContent = '▶ Start Session';
-    btn.classList.remove('running');
+    setSessionUI(false);
 
     showRecap(newWorkout, isVolumePR);
 
@@ -641,6 +747,9 @@ async function saveWorkout(durationMins) {
     addExerciseBlock();
     document.getElementById('fabEndSession').style.display = 'none';
     localStorage.removeItem('ctrlset_draft');
+    setCustomNameMode(false);
+    renderRoutineChips();
+    autoSelectUpNext();
 
   } catch (err) {
     console.error(err);
@@ -703,34 +812,28 @@ function openEditWorkout(id) {
 function addEditExerciseBlock(group = {}) {
   editBlockCount++;
   const bid = editBlockCount;
-  const muscleOptions = ['','Chest','Back','Shoulders','Arms','Legs','Core','Full Body','Cardio']
-    .map(m => `<option value="${m}" ${(group.muscle||'')=== m?'selected':''}>${m||'Muscle…'}</option>`).join('');
 
   const block = document.createElement('div');
-  block.className = 'exercise-block';
+  block.className = 'ex exercise-block';
   block.id = 'edit-exb-' + bid;
   block.innerHTML = `
-    <div class="exercise-block-header">
-      <div class="name-wrapper" style="position:relative;">
-        <input type="text" placeholder="Exercise name" value="${group.name || ''}"
-          data-field="name" autocomplete="off" style="margin-bottom:0;"
+    <div class="eh exercise-block-header">
+      <div class="name-wrapper">
+        <input class="ex-name" type="text" placeholder="Exercise name" value="${escapeAttr(group.name || '')}"
+          data-field="name" autocomplete="off"
           oninput="onEditBlockNameInput(this)"
           onfocus="onEditBlockNameInput(this)"
           onkeydown="onExerciseNameKeydown(event, this)"
           onblur="validateExerciseNameField(this)">
       </div>
-      <div class="muscle-select-wrap">
-        <select data-field="muscle" style="font-size:0.78rem;padding:10px 8px;margin-bottom:0;">
-          ${muscleOptions}
-        </select>
-      </div>
-      <button class="btn-remove-block" onclick="document.getElementById('edit-exb-${bid}').remove()" title="Remove block">✕</button>
-    </div>
-    <div class="load-row-labels">
-      <span>Sets</span><span>Reps</span><span>Kg</span><span></span><span></span>
+      <select class="tag-select ${group.muscle ? '' : 'empty'}" data-field="muscle" aria-label="Muscle group"
+        onchange="this.classList.toggle('empty', !this.value)">
+        ${muscleOptionsHtml(group.muscle)}
+      </select>
+      <button class="btn-remove-block" onclick="document.getElementById('edit-exb-${bid}').remove()" title="Remove exercise" aria-label="Remove exercise">✕</button>
     </div>
     <div class="load-rows" id="edit-loads-${bid}"></div>
-    <button class="btn-add-load" onclick="addEditLoadRow(${bid})">+ Add load</button>
+    <button class="addset btn-add-load" onclick="addEditLoadRow(${bid})">+ Add set</button>
   `;
   document.getElementById('editExercisesList').appendChild(block);
 
@@ -748,16 +851,13 @@ function addEditLoadRow(bid, loadData = {}) {
   if (!container) return;
 
   const row = document.createElement('div');
-  row.className = 'load-row';
+  row.className = 'set load-row';
   row.id = `edit-load-${bid}-${lid}`;
-  
-  // We use an empty div as a spacer so the "✕" button sits cleanly on the right
   row.innerHTML = `
-    <div><input type="number" inputmode="decimal" placeholder="S" data-field="sets" value="${loadData.sets || ''}" style="padding:10px;margin-bottom:0;"></div>
-    <div><input type="number" inputmode="decimal" placeholder="R" data-field="reps" value="${loadData.reps || ''}" style="padding:10px;margin-bottom:0;"></div>
-    <div><input type="number" inputmode="decimal" placeholder="Kg" data-field="weight" value="${loadData.weight || ''}" step="0.5" style="padding:10px;margin-bottom:0;"></div>
-    <div></div> 
-    <button class="btn-icon" style="margin-bottom:0;" onclick="document.getElementById('edit-load-${bid}-${lid}').remove()" title="Remove load">✕</button>
+    <label class="i"><input type="number" inputmode="decimal" placeholder="1" data-field="sets" value="${loadData.sets || ''}" aria-label="Sets"></label>
+    <label class="f"><input type="number" inputmode="decimal" placeholder="0" data-field="weight" value="${loadData.weight || ''}" step="0.5" aria-label="Weight in kg"><small>kg</small></label>
+    <label class="f"><input type="number" inputmode="decimal" placeholder="0" data-field="reps" value="${loadData.reps || ''}" aria-label="Reps"><small>reps</small></label>
+    <button class="rm btn-icon-plain" onclick="document.getElementById('edit-load-${bid}-${lid}').remove()" title="Remove row" aria-label="Remove row">✕</button>
   `;
   container.appendChild(row);
 }
@@ -794,7 +894,7 @@ async function saveEditedWorkout() {
     return toast(`Add "${unknownNames.join('", "')}" in Settings before saving.`);
   }
 
-  toast('Updating cloud... ☁️');
+  toast('Updating cloud…', '☁️');
 
   try {
     // 1. Build dictionary from existing cloud exercises (NEW CODE HERE)
@@ -830,7 +930,7 @@ async function saveEditedWorkout() {
     // 5. Refresh Data
     await syncDataFromSupabase();
     closeModal('editWorkoutModal');
-    toast('Workout updated! ✅');
+    toast('Workout updated', '✅');
   } catch (err) {
     console.error(err);
     toast('Error updating workout.');
@@ -883,7 +983,7 @@ async function saveEditedRecovery() {
     
     await syncDataFromSupabase();
     closeModal('editRecoveryModal');
-    toast('Recovery log updated! ✅');
+    toast('Check-in updated', '✅');
   } catch (err) {
     console.error(err);
     toast('Error updating recovery log.');
