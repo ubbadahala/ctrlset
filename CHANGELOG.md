@@ -21,6 +21,12 @@ A ground-up visual redesign that follows the approved mockup (paper / ink / volt
 * Weeks are now Monday-based everywhere (hero, "this week" count, History headers).
 * Charts use theme-aware colours (ink line, volt fill, volt-highlighted top bar).
 * New helpers in `js/utils.js` (`getWeekStartStr`, `formatCompact`, `formatDateRange`, `suggestNextRoutine`, …) with tests in `tests/redesign-utils.test.js`.
+* Exercises can be reordered with ↑ / ↓ on each card (animated; order is saved with the workout and the draft).
+* Fixed the LOGS history popover (a CSS class clash made the PR row overlap) and made hover styles apply only on devices that can hover, so buttons no longer stay highlighted after a tap on iOS.
+* Recovery check-ins can now be deleted (Delete on each entry, or from the edit sheet) with a 5-second undo.
+* Edit-workout sheet: ↑ / ↓ reorder with an "Exercise 2 of 5" position label.
+* PR celebration: a set whose estimated 1RM beats your saved best for that exercise flashes volt, tags the card "NEW PR", shows a toast and vibrates (no fanfare the first time you ever log a lift).
+* Finished exercises (every row ticked its full set count) fold into a one-line summary; tap to reopen.
 * Service worker cache bumped to `ctrlset-v5`; app icon and manifest recoloured.
 
 ## Fixed Missing Animation on 4 Overlays (Not an iOS Bug — a Gap in the GSAP Rollout)

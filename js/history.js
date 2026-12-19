@@ -225,11 +225,11 @@ function renderRecoveryHistory() {
   const list = document.getElementById('recoveryHistoryList');
   if (!list) return;
   const sorted = [...recoveryLogs].sort((a, b) => new Date(b.date) - new Date(a.date));
+  if (card) card.style.display = '';
   if (!sorted.length) {
-    if (card) card.style.display = 'none';
+    list.innerHTML = '<div class="empty-inline">No check-ins yet. Log sleep, protein or bodyweight on the Log tab.</div>';
     return;
   }
-  if (card) card.style.display = '';
   list.innerHTML = sorted.map(r => `
     <div class="rec-item">
       <div>
@@ -243,7 +243,10 @@ function renderRecoveryHistory() {
           ${r.soreness ? `<span class="mini">Soreness ${r.soreness}/10</span>` : ''}
         </div>
       </div>
-      <button class="tag" onclick="openEditRecovery('${r.date}')">Edit</button>
+      <div class="acts">
+        <button class="tag" onclick="openEditRecovery('${r.date}')">Edit</button>
+        <button class="tag del" onclick="removeRecoveryLog('${r.date}')" aria-label="Delete check-in">Delete</button>
+      </div>
     </div>
   `).join('');
 }
@@ -560,7 +563,7 @@ function peekHistoryBlock(bid) {
     popover.innerHTML = `
       <div class="peek-popover-title">Last ${history.length} · ${escapeHtml(name)}</div>
       <table>
-        ${history.map(h => `<tr${h.weight === prWeight ? ' class="pr"' : ''}>
+        ${history.map(h => `<tr${h.weight === prWeight ? ' class="peek-pr"' : ''}>
           <td>${formatDate(h.date)}</td>
           <td>${h.sets}×${h.reps} @ <strong>${h.weight}kg</strong>${h.weight === prWeight ? ' PR' : ''}</td>
         </tr>`).join('')}
@@ -605,7 +608,7 @@ function peekHistory(id) {
     popover.innerHTML = `
       <div class="peek-popover-title">Last ${history.length} · ${escapeHtml(name)}</div>
       <table>
-        ${history.map(h => `<tr${h.weight === prWeight ? ' class="pr"' : ''}>
+        ${history.map(h => `<tr${h.weight === prWeight ? ' class="peek-pr"' : ''}>
           <td>${formatDate(h.date)}</td>
           <td>${h.sets}×${h.reps} @ <strong>${h.weight}kg</strong>${h.weight === prWeight ? ' PR' : ''}</td>
         </tr>`).join('')}
@@ -799,6 +802,58 @@ function removeRestDay(date) {
         renderHistory();
         renderProgress();
         renderHeatmap();
+        toast('Restored ✅');
+      });
+    }
+  });
+}
+
+// Everything that reads recovery logs
+function refreshRecoveryViews() {
+  renderRecoveryHistory();
+  renderNutritionInsights();
+  renderReadinessCard();
+  checkRecoveryReminder();
+  renderProgress();
+}
+
+function removeRecoveryLog(date) {
+  showConfirm({
+    icon: '🗑️',
+    title: 'Delete check-in',
+    body: `Delete the recovery check-in from ${formatDate(date)}? You can undo for a few seconds after.`,
+    confirmLabel: 'Delete',
+    danger: true,
+    onConfirm: () => {
+      const idx = recoveryLogs.findIndex(r => r.date === date);
+      if (idx === -1) return;
+      const removed = recoveryLogs[idx];
+
+      recoveryLogs.splice(idx, 1);
+      refreshRecoveryViews();
+
+      let undone = false;
+      const pendingDelete = setTimeout(async () => {
+        if (undone) return;
+        const { error } = await supabaseClient
+          .from('recovery_logs')
+          .delete()
+          .match({ user_id: currentUser.id, log_date: date });
+        if (error) {
+          console.error(error);
+          recoveryLogs.push(removed);
+          recoveryLogs.sort((a, b) => new Date(b.date) - new Date(a.date));
+          refreshRecoveryViews();
+          toast('Failed to delete from cloud — restored.');
+        }
+      }, 5000);
+
+      toastWithUndo('Check-in deleted', '🗑️', () => {
+        undone = true;
+        clearTimeout(pendingDelete);
+        recoveryLogs.push(removed);
+        recoveryLogs.sort((a, b) => new Date(b.date) - new Date(a.date));
+        refreshRecoveryViews();
         toast('Restored ✅');
       });
     }

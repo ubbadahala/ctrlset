@@ -556,3 +556,47 @@ function switchAuthView(targetView, email = '') {
     }
   }, 300);
 }
+
+// ── Log tab alert strips ──────────────────────────────────────────────
+// Up to three strips can be active (days since last session, readiness,
+// recovery reminder). Show only the most important one and fold the rest
+// behind a "+N" chip so the Start button stays near the top.
+const ALERT_IDS = ['sessionAlert', 'readinessCard', 'recoveryReminderBanner'];
+let alertsExpanded = false;
+
+function layoutAlerts() {
+  const active = ALERT_IDS.map(id => document.getElementById(id)).filter(el => el && el.style.display !== 'none');
+  document.querySelectorAll('.alert-more').forEach(b => b.remove());
+
+  ALERT_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('folded');
+  });
+  active.forEach((el, i) => el.classList.toggle('folded', i > 0 && !alertsExpanded));
+
+  if (active.length > 1) {
+    const btn = document.createElement('button');
+    btn.className = 'alert-more';
+    btn.type = 'button';
+    btn.textContent = alertsExpanded ? 'LESS' : `+${active.length - 1}`;
+    btn.setAttribute('aria-label', alertsExpanded ? 'Show fewer alerts' : `Show ${active.length - 1} more alerts`);
+    btn.onclick = e => { e.stopPropagation(); alertsExpanded = !alertsExpanded; layoutAlerts(); };
+    active[0].appendChild(btn);
+  } else {
+    alertsExpanded = false;
+  }
+}
+
+(function watchAlerts() {
+  let queued = false;
+  const observer = new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    Promise.resolve().then(() => { queued = false; layoutAlerts(); });
+  });
+  ALERT_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) observer.observe(el, { attributes: true, attributeFilter: ['style'] });
+  });
+  layoutAlerts();
+})();

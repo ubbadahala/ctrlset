@@ -31,8 +31,14 @@ function addExerciseBlock(ex = {}) {
       </select>
       <button class="btn-remove-block" onclick="removeExerciseBlock(${bid})" title="Remove exercise" aria-label="Remove exercise">✕</button>
     </div>
+    <span class="pr-badge">NEW PR</span>
+    <button class="ex-done" onclick="expandBlock(${bid})" aria-label="Expand exercise"><span id="done-${bid}"></span><span class="ex-done-a">EDIT ▾</span></button>
     <div class="lastrow">
       <div class="last" id="last-${bid}"></div>
+      <div class="mv">
+        <button class="mvb" data-dir="-1" onclick="moveExerciseBlock(${bid}, -1)" title="Move exercise up" aria-label="Move exercise up">↑</button>
+        <button class="mvb" data-dir="1" onclick="moveExerciseBlock(${bid}, 1)" title="Move exercise down" aria-label="Move exercise down">↓</button>
+      </div>
       <button class="history-peek-btn" onclick="peekHistoryBlock(${bid})" title="Recent history for this exercise">LOGS</button>
     </div>
     <div class="load-rows" id="loads-${bid}"></div>
@@ -74,6 +80,8 @@ function addLoadRow(bid, ex = {}) {
     <button class="rm btn-icon-plain" onclick="removeLoadRow(${bid},${lid})" title="Remove row" aria-label="Remove row">✕</button>
   `;
   container.appendChild(row);
+  const owner = document.getElementById('exb-' + bid);
+  if (owner) owner.dataset.userOpen = '';
   updateDeltaLoad(bid, lid);
 }
 
@@ -87,6 +95,63 @@ function removeLoadRow(bid, lid) {
   }
   if (row) row.remove();
 }
+
+// ── Reorder exercises ──
+// Swaps a card with its neighbour (FLIP-animated) and keeps it in view.
+function swapBlock(block, dir) {
+  if (!block) return false;
+  const other = dir < 0 ? block.previousElementSibling : block.nextElementSibling;
+  if (!other) return false;
+
+  const list = block.parentElement;
+  const firstTop = block.getBoundingClientRect().top;
+  const otherTop = other.getBoundingClientRect().top;
+
+  if (dir < 0) list.insertBefore(block, other);
+  else list.insertBefore(other, block);
+
+  if (typeof gsap !== 'undefined') {
+    gsap.from(block, { y: firstTop - block.getBoundingClientRect().top, duration: 0.3, ease: 'power2.out', clearProps: 'transform' });
+    gsap.from(other, { y: otherTop - other.getBoundingClientRect().top, duration: 0.3, ease: 'power2.out', clearProps: 'transform' });
+  }
+  block.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (navigator.vibrate) navigator.vibrate(8);
+  return true;
+}
+
+// Log tab: also re-save the draft so the order survives a reload.
+function moveExerciseBlock(bid, dir) {
+  if (swapBlock(document.getElementById('exb-' + bid), dir) && typeof saveDraft === 'function') saveDraft();
+}
+
+// Edit-workout sheet
+function moveEditBlock(bid, dir) {
+  swapBlock(document.getElementById('edit-exb-' + bid), dir);
+}
+
+// Disable ↑ on the first card and ↓ on the last, whatever changes the list.
+// The edit sheet also shows "Exercise 2 of 5".
+function updateMoveButtons(listId) {
+  const list = document.getElementById(listId);
+  if (!list) return;
+  const blocks = [...list.querySelectorAll(':scope > .exercise-block')];
+  blocks.forEach((b, i) => {
+    const up = b.querySelector('.mvb[data-dir="-1"]');
+    const down = b.querySelector('.mvb[data-dir="1"]');
+    if (up) up.disabled = i === 0;
+    if (down) down.disabled = i === blocks.length - 1;
+    const pos = b.querySelector('.pos');
+    if (pos) pos.textContent = `Exercise ${i + 1} of ${blocks.length}`;
+  });
+}
+(function watchExerciseLists() {
+  ['exercisesList', 'editExercisesList'].forEach(id => {
+    const list = document.getElementById(id);
+    if (!list) return;
+    new MutationObserver(() => updateMoveButtons(id)).observe(list, { childList: true });
+    updateMoveButtons(id);
+  });
+})();
 
 function removeExerciseBlock(bid) {
   const block = document.getElementById('exb-' + bid);
@@ -331,8 +396,88 @@ function logSetLoad(bid, lid) {
   const muscle = block.querySelector('[data-field="muscle"]')?.value || '';
   if (name) triggerSmartTimer(name, muscle);
   incrementSetCounterLoad(bid, lid);
-  if (navigator.vibrate) navigator.vibrate(50);
+  const isPR = checkSetPR(bid, lid, name);
+  if (navigator.vibrate) navigator.vibrate(isPR ? [40, 60, 40, 60, 90] : 50);
   updateSessionVolume();
+  maybeCollapseBlock(bid);
+}
+
+// ── PR celebration ──
+// A logged set is a PR when its estimated 1RM beats everything you have
+// saved for that exercise (and any better set already logged in this card).
+// The very first time you ever log a lift there is nothing to beat, so no fanfare.
+function bestE1RMFor(name) {
+  const key = name.toLowerCase();
+  let best = 0;
+  workouts.forEach(w => w.exercises.forEach(e => {
+    if (e.name.toLowerCase() === key) best = Math.max(best, calculate1RM(e.weight, e.reps));
+  }));
+  return best;
+}
+
+function checkSetPR(bid, lid, name) {
+  const block = document.getElementById('exb-' + bid);
+  const row = document.getElementById(`load-${bid}-${lid}`);
+  if (!block || !row || !name) return false;
+  const weight = parseFloat(row.querySelector('[data-field="weight"]').value) || 0;
+  const reps = parseFloat(row.querySelector('[data-field="reps"]').value) || 0;
+  if (weight <= 0 || reps <= 0) return false;
+
+  const prior = bestE1RMFor(name);
+  if (!prior) return false;
+  const e1rm = calculate1RM(weight, reps);
+  const bar = Math.max(prior, parseFloat(block.dataset.prBest || '0'));
+  if (e1rm <= bar) return false;
+
+  block.dataset.prBest = e1rm;
+  block.classList.add('has-pr');
+  row.classList.remove('pr-flash');
+  void row.offsetWidth;
+  row.classList.add('pr-flash');
+  toast(`New PR: ${name}, est. 1RM ${Math.round(e1rm)} kg`, '🏆');
+  return true;
+}
+
+// ── Auto-collapse finished exercises ──
+// A card is done when every row has been ticked at least as many times as
+// its "sets" number. It folds to a one-line summary; tap to reopen.
+function isBlockDone(block) {
+  const rows = [...block.querySelectorAll('.load-row')];
+  if (!rows.length) return false;
+  return rows.every(r => {
+    const need = Math.max(1, parseFloat(r.querySelector('[data-field="sets"]').value) || 1);
+    const got = parseInt(r.querySelector('.set-counter')?.dataset.sets || '0');
+    return got >= need;
+  });
+}
+
+function maybeCollapseBlock(bid) {
+  const block = document.getElementById('exb-' + bid);
+  if (!block || block.classList.contains('collapsed') || block.dataset.userOpen === '1') return;
+  if (!isBlockDone(block)) return;
+  setTimeout(() => collapseBlock(bid), 700); // let the ✓ pop and PR flash play first
+}
+
+function collapseBlock(bid) {
+  const block = document.getElementById('exb-' + bid);
+  if (!block || !isBlockDone(block)) return;
+  let sets = 0, vol = 0;
+  block.querySelectorAll('.load-row').forEach(r => {
+    const s = Math.max(1, parseFloat(r.querySelector('[data-field="sets"]').value) || 1);
+    const reps = parseFloat(r.querySelector('[data-field="reps"]').value) || 0;
+    const kg = parseFloat(r.querySelector('[data-field="weight"]').value) || 0;
+    sets += s; vol += s * reps * kg;
+  });
+  const label = document.getElementById('done-' + bid);
+  if (label) label.textContent = `✓ ${sets} set${sets === 1 ? '' : 's'} · ${Math.round(vol).toLocaleString()} kg${block.classList.contains('has-pr') ? ' · PR' : ''}`;
+  block.classList.add('collapsed');
+}
+
+function expandBlock(bid) {
+  const block = document.getElementById('exb-' + bid);
+  if (!block) return;
+  block.classList.remove('collapsed');
+  block.dataset.userOpen = '1';
 }
 
 function incrementSetCounterLoad(bid, lid) {
@@ -345,6 +490,9 @@ function incrementSetCounterLoad(bid, lid) {
     btn.appendChild(badge);
   }
   btn.classList.add('on');
+  btn.classList.remove('pop');
+  void btn.offsetWidth; // restart the animation on every tap
+  btn.classList.add('pop');
   const current = parseInt(badge.dataset.sets || '0') + 1;
   badge.dataset.sets = current;
   badge.textContent = `S${current}`;
@@ -448,7 +596,7 @@ function predictLoadBlock(bid, lid) {
 
 function collectExercises() {
   // Read all exercise blocks; each block can have multiple load rows
-  const blocks = document.querySelectorAll('.exercise-block');
+  const blocks = document.querySelectorAll('#exercisesList .exercise-block'); // DOM order = saved order
   const result = [];
   blocks.forEach(block => {
     const name = block.querySelector('[data-field="name"]').value.trim();
@@ -832,6 +980,13 @@ function addEditExerciseBlock(group = {}) {
       </select>
       <button class="btn-remove-block" onclick="document.getElementById('edit-exb-${bid}').remove()" title="Remove exercise" aria-label="Remove exercise">✕</button>
     </div>
+    <div class="lastrow">
+      <div class="last pos"></div>
+      <div class="mv">
+        <button class="mvb" data-dir="-1" onclick="moveEditBlock(${bid}, -1)" title="Move exercise up" aria-label="Move exercise up">↑</button>
+        <button class="mvb" data-dir="1" onclick="moveEditBlock(${bid}, 1)" title="Move exercise down" aria-label="Move exercise down">↓</button>
+      </div>
+    </div>
     <div class="load-rows" id="edit-loads-${bid}"></div>
     <button class="addset btn-add-load" onclick="addEditLoadRow(${bid})">+ Add set</button>
   `;
@@ -938,6 +1093,13 @@ async function saveEditedWorkout() {
 }
 
 let editingRecoveryDate = null;
+
+function deleteEditedRecovery() {
+  const date = editingRecoveryDate;
+  if (!date) return;
+  closeModal('editRecoveryModal');
+  setTimeout(() => removeRecoveryLog(date), 250); // let the sheet finish closing first
+}
 
 function openEditRecovery(date) {
   const r = recoveryLogs.find(x => x.date === date);
