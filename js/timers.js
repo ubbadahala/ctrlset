@@ -1,32 +1,48 @@
 let timerInterval = null;
 let timerSeconds = 0;
+let timerTotal = 0;          // length of the current rest, for the progress ring
+let restContextName = '';    // exercise whose set started this rest
+let autoMinInterval = null;
+const AUTO_MIN_SECONDS = 6;
+const RING_C = 2 * Math.PI * 114;
 
-function startTimer(seconds) {
+function startTimer(seconds, contextName) {
   timerSeconds = seconds;
+  timerTotal = seconds;
+  if (contextName !== undefined) restContextName = contextName;
   updateTimerDisplay();
-  
+
   const widget = document.getElementById('restTimerWidget');
   const miniPill = document.getElementById('miniTimerPill');
-  
+
   widget.classList.add('active');
   widget.classList.remove('blinking');
   miniPill.style.display = 'none'; // Ensure mini pill is hidden when maximized
   miniPill.classList.remove('blinking');
+  document.getElementById('rtSkip').textContent = 'Skip rest';
+  document.getElementById('rtKicker').textContent = 'Rest';
   lockBodyScroll();
-  
+
+  // The up-next card is computed a moment later so the set that just
+  // started this rest has already been counted.
+  setTimeout(renderUpNext, 60);
+  startAutoMinimize();
+
   if (timerInterval) clearInterval(timerInterval);
-  
+
   timerInterval = setInterval(() => {
     if (timerSeconds > 0) {
       timerSeconds--;
       updateTimerDisplay();
     }
-    
+
     if (timerSeconds <= 0) {
       clearInterval(timerInterval);
       widget.classList.add('blinking');
       miniPill.classList.add('blinking');
-      toast('Rest time is up!', '⏰');
+      document.getElementById('rtSkip').textContent = 'Start next set';
+      document.getElementById('rtKicker').textContent = 'Rest over';
+      if (!widget.classList.contains('active')) toast('Rest time is up!', '⏰'); // visible already when full-screen
       if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
     }
   }, 1000);
@@ -37,24 +53,28 @@ function triggerSmartTimer(exerciseName, exerciseMuscle) {
   const isLeg = (exerciseMuscle || '').toLowerCase() === 'legs';
   const isHeavy = isLeg || HEAVY_COMPOUNDS.some(c => exerciseName.toLowerCase().includes(c));
   const seconds = isHeavy ? 180 : 60;
-  startTimer(seconds);
-  toast(`Rest: ${seconds}s started`);
+  startTimer(seconds, exerciseName); // the timer screen itself shows it, no toast needed
 }
 
 function minimizeTimer() {
+  clearAutoMinimize();
   document.getElementById('restTimerWidget').classList.remove('active');
   document.getElementById('miniTimerPill').style.display = 'block';
   unlockBodyScroll(); // Minimized to a small pill — no longer blocking the page
 }
 
 function maximizeTimer() {
+  clearAutoMinimize(); // opened on purpose, so it stays until you close it
+  setAutoHint('');
   document.getElementById('miniTimerPill').style.display = 'none';
   document.getElementById('restTimerWidget').classList.add('active');
+  renderUpNext();
   lockBodyScroll();
 }
 
 function stopTimer() {
   if (timerInterval) clearInterval(timerInterval);
+  clearAutoMinimize();
   const wasFullscreen = document.getElementById('restTimerWidget').classList.contains('active');
   document.getElementById('restTimerWidget').classList.remove('active', 'blinking');
   document.getElementById('miniTimerPill').style.display = 'none';
@@ -65,23 +85,121 @@ function stopTimer() {
 function adjustTimer(sec) {
   timerSeconds += sec;
   if (timerSeconds < 0) timerSeconds = 0;
+  timerTotal = Math.max(1, timerTotal + sec, timerSeconds);
   updateTimerDisplay();
-  
+
   const widget = document.getElementById('restTimerWidget');
   const miniPill = document.getElementById('miniTimerPill');
   if (timerSeconds > 0 && widget.classList.contains('blinking')) {
     widget.classList.remove('blinking');
     miniPill.classList.remove('blinking');
-    startTimer(timerSeconds); 
+    const keepTotal = timerTotal;
+    startTimer(timerSeconds);
+    timerTotal = keepTotal;
+    clearAutoMinimize(); // you are adjusting it, so keep it open
+    setAutoHint('');
+    updateTimerDisplay();
   }
 }
 
+function formatRest(sec) {
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
 function updateTimerDisplay() {
-  const m = Math.floor(timerSeconds / 60);
-  const s = timerSeconds % 60;
-  const formatted = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  const formatted = formatRest(timerSeconds);
   document.getElementById('timerDisplay').textContent = formatted;
   document.getElementById('miniTimerClock').textContent = formatted;
+  const prog = document.getElementById('rtProg');
+  if (prog) {
+    const frac = timerTotal > 0 ? Math.min(1, timerSeconds / timerTotal) : 0;
+    prog.style.strokeDashoffset = (RING_C * (1 - frac)).toFixed(1);
+  }
+  const sub = document.getElementById('rtSub');
+  if (sub) sub.textContent = restContextName ? `After ${restContextName}` : '';
+}
+
+// ── Auto-minimize: the full screen steps aside after a few seconds so you
+// can get back to your sets. Touching the screen keeps it open.
+function setAutoHint(text) {
+  const el = document.getElementById('rtAuto');
+  if (el) el.textContent = text;
+}
+
+function startAutoMinimize() {
+  clearAutoMinimize();
+  let left = AUTO_MIN_SECONDS;
+  setAutoHint(`Minimizes in ${left}s · tap to keep open`);
+  autoMinInterval = setInterval(() => {
+    left--;
+    if (left <= 0) { minimizeTimer(); setAutoHint(''); return; }
+    setAutoHint(`Minimizes in ${left}s · tap to keep open`);
+  }, 1000);
+}
+
+function clearAutoMinimize() {
+  if (autoMinInterval) { clearInterval(autoMinInterval); autoMinInterval = null; }
+}
+
+// Any touch on the timer screen (that isn't a button doing its own thing)
+// means "I'm looking at this", so stop the countdown.
+function pinTimer(e) {
+  if (!autoMinInterval) return;
+  clearAutoMinimize();
+  setAutoHint('Staying open');
+}
+
+// ── "Up next" card ──
+let upNextBid = null;
+
+function getUpNext() {
+  const all = [...document.querySelectorAll('#exercisesList > .exercise-block')];
+  // Start from the exercise that just had a set (more sets of it come first),
+  // then move down the list and wrap around to anything unfinished above.
+  const cur = restContextName.toLowerCase();
+  const startIdx = Math.max(0, all.findIndex(b => b.querySelector('[data-field="name"]').value.trim().toLowerCase() === cur));
+  const blocks = cur ? [...all.slice(startIdx), ...all.slice(0, startIdx)] : all;
+  for (const b of blocks) {
+    const name = b.querySelector('[data-field="name"]').value.trim();
+    if (!name) continue;
+    for (const r of b.querySelectorAll('.load-row')) {
+      const need = Math.max(1, parseFloat(r.querySelector('[data-field="sets"]').value) || 1);
+      const got = parseInt(r.querySelector('.set-counter')?.dataset.sets || '0');
+      if (got < need) {
+        const last = (b.querySelector('.last')?.textContent || '').replace(/^Last time:\s*/, '').replace(/\s*·\s*best est\. 1RM.*$/, '');
+        return { bid: b.id.replace('exb-', ''), name, set: got + 1, of: need, last };
+      }
+    }
+  }
+  return null;
+}
+
+function renderUpNext() {
+  const card = document.getElementById('rtNext');
+  if (!card) return;
+  const next = getUpNext();
+  upNextBid = next ? next.bid : null;
+  card.disabled = !next;
+  if (!next) {
+    document.getElementById('rtNextName').textContent = 'All sets done';
+    document.getElementById('rtNextMeta').textContent = 'Finish your session when you are ready.';
+    return;
+  }
+  document.getElementById('rtNextName').textContent = next.name;
+  document.getElementById('rtNextMeta').textContent =
+    `Set ${next.set} of ${next.of}${next.last ? ` · Last: ${next.last}` : ''}`;
+}
+
+// Tap the card: close the timer screen and bring that exercise into view
+function jumpToUpNext() {
+  const bid = upNextBid;
+  minimizeTimer();
+  setAutoHint('');
+  const block = bid && document.getElementById('exb-' + bid);
+  if (block) {
+    if (block.classList.contains('collapsed')) expandBlock(bid);
+    block.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
 }
 
 let sessionStartTime = null;

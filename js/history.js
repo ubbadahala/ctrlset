@@ -1,6 +1,7 @@
 let historyCurrentPage = 1;
 let lastHistoryFilterSignature = null;
-const HISTORY_PAGE_SIZE = 7;
+// 7 cards on a phone; 14 on desktop where the list is a two-column grid
+const HISTORY_PAGE_SIZE = (window.matchMedia && window.matchMedia('(min-width: 1100px)').matches) ? 14 : 7;
 
 function onHistoryDateRangeChange() {
   const val = document.getElementById('historyDateRange').value;

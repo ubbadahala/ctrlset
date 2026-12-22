@@ -27,6 +27,10 @@ A ground-up visual redesign that follows the approved mockup (paper / ink / volt
 * Edit-workout sheet: ↑ / ↓ reorder with an "Exercise 2 of 5" position label.
 * PR celebration: a set whose estimated 1RM beats your saved best for that exercise flashes volt, tags the card "NEW PR", shows a toast and vibrates (no fanfare the first time you ever log a lift).
 * Finished exercises (every row ticked its full set count) fold into a one-line summary; tap to reopen.
+* Rest timer redesign: progress ring that drains around the digits, an "Up next" card (tap to jump to that exercise), a big Skip / Start next set button, and auto-minimize to the top pill after 6 seconds (touch the screen to keep it open; reopening from the pill keeps it open). The "time's up" pulse no longer flashes the whole background, so the digits stay readable.
+* Tab bar is shorter on iPhones with a home indicator (84pt instead of 108pt): the extra 14px padding no longer stacks on top of the safe area. Toast and End-session button offsets follow it.
+* Fixed clipped descenders (g, y, p) on the Start button and the timer's Up next card: tight line-height plus overflow:hidden (kept for the long-name ellipsis) was slicing the bottoms off Barlow Condensed.
+* Desktop & tablet layouts. 700–1099px: the mobile layout in a wider centred column. ≥1100px: the tab bar becomes a left sidebar (logo, date, tabs) and each tab uses the width: Log = control column (hero, Start, routines, notes, check-in) beside a grid of exercise cards; History = sticky filter rail beside a two-column feed (14 per page); Progress = dashboard grid (wide strength chart, last-5, PRs / plateaus / badges side by side, two-column extra charts); Settings = two columns. Floating buttons, toasts and the timer pill centre on the content area. Phone layout is unchanged (the new wrappers are display:contents there).
 * Service worker cache bumped to `ctrlset-v5`; app icon and manifest recoloured.
 
 ## Fixed Missing Animation on 4 Overlays (Not an iOS Bug — a Gap in the GSAP Rollout)

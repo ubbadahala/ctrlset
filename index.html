@@ -31,6 +31,7 @@
 
   <!-- ═══════════════ LOG ═══════════════ -->
   <div class="view active" id="view-log">
+   <div class="log-side">
 
     <section class="hero" id="weeklyTargetWrap">
       <div class="lbl">This week's volume</div>
@@ -84,26 +85,33 @@
       <datalist id="workout-name-db"></datalist>
     </div>
 
+   </div>
+   <div class="log-main">
+
     <div class="ex-wrap">
       <div class="h">Exercises <a href="#" onclick="addExerciseBlock(); return false;">+ Add</a></div>
       <div class="rest-wrap">
         <span class="rest-l">Rest</span>
         <div class="rest">
-          <button onclick="startTimer(60)">60s</button>
-          <button onclick="startTimer(90)">90s</button>
-          <button onclick="startTimer(120)">2:00</button>
-          <button onclick="startTimer(180)">3:00</button>
+          <button onclick="startTimer(60, '')">60s</button>
+          <button onclick="startTimer(90, '')">90s</button>
+          <button onclick="startTimer(120, '')">2:00</button>
+          <button onclick="startTimer(180, '')">3:00</button>
         </div>
       </div>
       <div id="exercisesList"></div>
       <button class="addset addex" onclick="addExerciseBlock()">+ Add exercise</button>
     </div>
 
+    <div class="log-foot">
+    <div>
     <div class="h">Notes</div>
     <div class="panel">
       <textarea id="wNotes" placeholder="How did it feel? Any PRs?"></textarea>
     </div>
+    </div>
 
+    <div>
     <div class="h">Daily check-in</div>
     <div class="panel" id="recoveryFormCard">
       <div class="stats in">
@@ -124,6 +132,9 @@
       </div>
       <button class="btn btn-primary" onclick="saveRecovery()">Save check-in</button>
     </div>
+    </div>
+    </div>
+   </div>
   </div>
 
   <!-- ═══════════════ HISTORY ═══════════════ -->
@@ -134,6 +145,7 @@
     </div>
 
     <div id="historyPanel-workouts">
+     <div class="hist-filterbar">
       <div class="chips" id="historyMuscleChips">
         <button class="chip on" data-muscle="" onclick="setHistoryMuscle(this)">All</button>
         <button class="chip" data-muscle="Legs" onclick="setHistoryMuscle(this)">Legs</button>
@@ -175,6 +187,7 @@
           <input type="date" id="historyDateTo" onchange="renderHistory()" aria-label="To">
         </div>
       </div>
+     </div>
 
       <div id="historyList"></div>
     </div>
@@ -212,7 +225,7 @@
       <div class="cw s"><canvas id="lastChart"></canvas></div>
     </div>
 
-    <div class="panel card">
+    <div class="panel card p-pr">
       <h4><span class="t-main">Personal records</span></h4>
       <div class="skeleton skeleton-chart" id="prSkeleton"></div>
       <div id="prContent" style="display:none;">
@@ -221,14 +234,14 @@
       </div>
     </div>
 
-    <div class="panel card">
+    <div class="panel card p-plat">
       <h4><span class="t-main">Plateau watch</span><span class="neg" id="stagnationCount"></span></h4>
       <div class="skeleton skeleton-chart" id="stagnationSkeleton"></div>
       <div class="empty-inline" id="stagnationEmpty" style="display:none;">No plateaus detected. Keep it up.</div>
       <div id="stagnationList"></div>
     </div>
 
-    <div class="panel card">
+    <div class="panel card p-badges">
       <h4><span class="t-main">Badges</span><span class="ink" id="achievementsCount"></span></h4>
       <div class="skeleton skeleton-chart" id="achievementsSkeleton"></div>
       <div class="badges" id="badgesTop"></div>
@@ -295,6 +308,7 @@
 
   <!-- ═══════════════ SETTINGS ═══════════════ -->
   <div class="view" id="view-settings">
+   <div class="set-col">
     <div class="h">Account</div>
     <div class="panel flush">
       <div class="row"><div><span class="email" id="currentUserEmail">Loading…</span><small>Synced to cloud</small></div><button class="tag" onclick="handleLogout()">Log out</button></div>
@@ -320,6 +334,8 @@
       </div>
     </div>
 
+   </div>
+   <div class="set-col">
     <div class="h">App</div>
     <div class="panel flush">
       <div class="row"><div>Light mode</div><label class="switch"><input type="checkbox" id="lightModeToggle" onchange="toggleLightMode(this.checked)" aria-label="Light mode"><span class="slider-round"></span></label></div>
@@ -328,6 +344,7 @@
       <button class="row" onclick="openTutorial()"><div>How CtrlSet works</div><span class="arr">→</span></button>
     </div>
     <button class="danger" onclick="clearAllData()">Delete all data</button>
+   </div>
   </div>
 </div>
 
@@ -590,16 +607,34 @@
 <datalist id="exercise-db"></datalist>
 
 <!-- ── REST TIMER ── -->
-<div class="rest-timer-widget" id="restTimerWidget">
-  <div class="timer-display" id="timerDisplay">00:00</div>
-  <div class="timer-controls">
-    <button class="timer-btn-adjust" onclick="adjustTimer(-15)">-15</button>
-    <button class="timer-btn-adjust" onclick="adjustTimer(15)">+15</button>
+<div class="rest-timer-widget" id="restTimerWidget" onpointerdown="pinTimer(event)">
+  <div class="rt-kicker" id="rtKicker">Rest</div>
+  <div class="rt-sub" id="rtSub"></div>
+
+  <div class="rt-ring">
+    <svg viewBox="0 0 260 260" aria-hidden="true">
+      <circle class="rt-track" cx="130" cy="130" r="114"></circle>
+      <circle class="rt-prog" id="rtProg" cx="130" cy="130" r="114"></circle>
+    </svg>
+    <div class="timer-display" id="timerDisplay" role="timer" aria-live="off">0:00</div>
   </div>
-  <button class="timer-btn-close" onclick="minimizeTimer()">Minimize</button>
-  <button class="timer-btn-close danger" onclick="stopTimer()">Close timer</button>
+
+  <div class="timer-controls">
+    <button class="timer-btn-adjust" onclick="adjustTimer(-15)" aria-label="Subtract 15 seconds">−15</button>
+    <button class="timer-btn-adjust" onclick="adjustTimer(15)" aria-label="Add 15 seconds">+15</button>
+  </div>
+
+  <button class="rt-next" id="rtNext" onclick="jumpToUpNext()">
+    <span class="rt-next-k">Up next</span>
+    <b id="rtNextName">—</b>
+    <span class="rt-next-m" id="rtNextMeta"></span>
+  </button>
+
+  <button class="rt-skip" id="rtSkip" onclick="stopTimer()">Skip rest</button>
+  <button class="rt-min" onclick="minimizeTimer()">Minimize</button>
+  <div class="rt-auto" id="rtAuto"></div>
 </div>
-<div id="miniTimerPill" class="mini-timer-pill" onclick="maximizeTimer()"><span id="miniTimerClock">00:00</span></div>
+<div id="miniTimerPill" class="mini-timer-pill" onclick="maximizeTimer()"><span id="miniTimerClock">0:00</span></div>
 
 <!-- ── CONFIRM / SMALL DIALOGS ── -->
 <div class="confirm-overlay" id="confirmOverlay">
