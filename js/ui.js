@@ -8,26 +8,47 @@ let _cancelCallback = null;
 // since that's the reliable way to stop background scroll/touch
 // rubber-banding on iOS Safari specifically; scroll position is saved and
 // restored so the page doesn't visually jump on lock/unlock.
-let _scrollLockCount = 0;
+// ── Page scroll lock ──────────────────────────────────────────────────
+// Every overlay (sheet, confirm dialog, recap, rest timer, login) holds its own
+// named lock. The page is frozen while at least one lock is held. Names make
+// lock/unlock idempotent, so a double tap, a timer restarting while it is open,
+// or an overlay closing twice can no longer leave the page stuck.
+const _scrollLocks = new Set();
 let _savedScrollY = 0;
 
-function lockBodyScroll() {
-  if (_scrollLockCount === 0) {
+function lockBodyScroll(key = 'anon') {
+  if (_scrollLocks.size === 0) {
     _savedScrollY = window.scrollY;
     document.body.style.top = `-${_savedScrollY}px`;
     document.body.classList.add('scroll-locked');
   }
-  _scrollLockCount++;
+  _scrollLocks.add(key);
 }
 
-function unlockBodyScroll() {
-  _scrollLockCount = Math.max(0, _scrollLockCount - 1);
-  if (_scrollLockCount === 0) {
+function unlockBodyScroll(key = 'anon') {
+  _scrollLocks.delete(key);
+  if (_scrollLocks.size === 0 && document.body.classList.contains('scroll-locked')) {
     document.body.classList.remove('scroll-locked');
     document.body.style.top = '';
     window.scrollTo(0, _savedScrollY);
   }
 }
+
+// Safety net: if the page is frozen but nothing is actually covering it, let go.
+function healScrollLock() {
+  if (!document.body.classList.contains('scroll-locked')) return;
+  const overlayOpen = document.querySelector(
+    '.modal-overlay.active, .confirm-overlay.active, .recap-overlay.active, .rest-timer-widget.active'
+  );
+  if (overlayOpen) return;
+  _scrollLocks.clear();
+  document.body.classList.remove('scroll-locked');
+  document.body.style.top = '';
+  window.scrollTo(0, _savedScrollY);
+}
+setInterval(healScrollLock, 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) healScrollLock(); });
+window.addEventListener('pageshow', healScrollLock);
 
 // Shared entrance/exit for .modal-overlay and .confirm-overlay (and their
 // inner .modal/.confirm-box content boxes). These previously animated via
@@ -111,13 +132,13 @@ function showConfirm({ icon = '', title, body, confirmLabel = 'Confirm', danger 
   };
   
   document.getElementById('confirmOverlay').classList.add('active');
-  lockBodyScroll();
+  lockBodyScroll('confirmOverlay');
   _gsapOpenOverlay(document.getElementById('confirmOverlay'));
 }
 
 function dismissConfirm() {
   const overlay = document.getElementById('confirmOverlay');
-  unlockBodyScroll();
+  unlockBodyScroll('confirmOverlay');
   _gsapCloseOverlay(overlay, () => overlay.classList.remove('active'));
   const cb = _cancelCallback;
   _confirmCallback = null;
@@ -329,7 +350,7 @@ function openModal(id) {
   // 1. Show the specific modal
   const overlay = document.getElementById(id);
   overlay.classList.add('active');
-  lockBodyScroll();
+  lockBodyScroll(id);
   _gsapOpenOverlay(overlay);
   
   // 2. Shrink the main app background into the distance
@@ -342,7 +363,7 @@ function openModal(id) {
 function closeModal(id) {
   // 1. Hide the specific modal
   const overlay = document.getElementById(id);
-  unlockBodyScroll();
+  unlockBodyScroll(id);
   _gsapCloseOverlay(overlay, () => overlay.classList.remove('active'));
   
   // 2. Bring the main app background back to the front

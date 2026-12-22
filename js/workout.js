@@ -629,13 +629,13 @@ function openRepeatWorkoutModal() {
     names.map(n => `<option value="${n}">${n}</option>`).join('');
   const overlay = document.getElementById('repeatWorkoutOverlay');
   overlay.classList.add('active');
-  lockBodyScroll();
+  lockBodyScroll('repeatWorkoutOverlay');
   _gsapOpenOverlay(overlay);
 }
 
 function dismissRepeatWorkoutModal() {
   const overlay = document.getElementById('repeatWorkoutOverlay');
-  unlockBodyScroll();
+  unlockBodyScroll('repeatWorkoutOverlay');
   _gsapCloseOverlay(overlay, () => overlay.classList.remove('active'));
 }
 

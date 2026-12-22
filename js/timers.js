@@ -21,7 +21,7 @@ function startTimer(seconds, contextName) {
   miniPill.classList.remove('blinking');
   document.getElementById('rtSkip').textContent = 'Skip rest';
   document.getElementById('rtKicker').textContent = 'Rest';
-  lockBodyScroll();
+  lockBodyScroll('timer');
 
   // The up-next card is computed a moment later so the set that just
   // started this rest has already been counted.
@@ -60,7 +60,7 @@ function minimizeTimer() {
   clearAutoMinimize();
   document.getElementById('restTimerWidget').classList.remove('active');
   document.getElementById('miniTimerPill').style.display = 'block';
-  unlockBodyScroll(); // Minimized to a small pill — no longer blocking the page
+  unlockBodyScroll('timer'); // Minimized to a small pill — no longer blocking the page
 }
 
 function maximizeTimer() {
@@ -69,7 +69,7 @@ function maximizeTimer() {
   document.getElementById('miniTimerPill').style.display = 'none';
   document.getElementById('restTimerWidget').classList.add('active');
   renderUpNext();
-  lockBodyScroll();
+  lockBodyScroll('timer');
 }
 
 function stopTimer() {
@@ -79,7 +79,7 @@ function stopTimer() {
   document.getElementById('restTimerWidget').classList.remove('active', 'blinking');
   document.getElementById('miniTimerPill').style.display = 'none';
   document.getElementById('miniTimerPill').classList.remove('blinking');
-  if (wasFullscreen) unlockBodyScroll();
+  unlockBodyScroll('timer');
 }
 
 function adjustTimer(sec) {

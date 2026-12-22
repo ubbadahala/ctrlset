@@ -717,13 +717,13 @@ function deleteWorkout(id) {
 function openRestDayModal() {
   const overlay = document.getElementById('restTypeOverlay');
   overlay.classList.add('active');
-  lockBodyScroll();
+  lockBodyScroll('restTypeOverlay');
   _gsapOpenOverlay(overlay);
 }
 
 function dismissRestTypeModal() {
   const overlay = document.getElementById('restTypeOverlay');
-  unlockBodyScroll();
+  unlockBodyScroll('restTypeOverlay');
   _gsapCloseOverlay(overlay, () => overlay.classList.remove('active'));
 }
 
@@ -972,12 +972,12 @@ function showRecap(workout, isVolumePR) {
   if (isVolumePR) toast('New all-time volume PR!', '🔥');
 
   document.getElementById('recapOverlay').classList.add('active');
-  lockBodyScroll();
+  lockBodyScroll('recapOverlay');
 }
 
 function closeRecap() {
   document.getElementById('recapOverlay').classList.remove('active');
-  unlockBodyScroll();
+  unlockBodyScroll('recapOverlay');
 }
 
 function closeRecapAndGoHistory() {

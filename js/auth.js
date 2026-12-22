@@ -29,7 +29,7 @@ async function checkSession() {
     
     // 1. Hide the auth modal
     const authOverlay = document.getElementById('authOverlay');
-    unlockBodyScroll();
+    unlockBodyScroll('authOverlay');
     _gsapCloseOverlay(authOverlay, () => authOverlay.classList.remove('active'));
     
     // 👉 2. BRING APP TO THE FRONT
@@ -40,7 +40,7 @@ async function checkSession() {
     // 1. Show the auth modal
     const authOverlay = document.getElementById('authOverlay');
     authOverlay.classList.add('active');
-    lockBodyScroll();
+    lockBodyScroll('authOverlay');
     _gsapOpenOverlay(authOverlay);
     
     // 👉 2. PUSH APP TO THE BACKGROUND
@@ -71,7 +71,7 @@ async function handleLogin() {
     
     // 1. Hide the Auth Modal
     const authOverlay = document.getElementById('authOverlay');
-    unlockBodyScroll();
+    unlockBodyScroll('authOverlay');
     _gsapCloseOverlay(authOverlay, () => authOverlay.classList.remove('active'));
     
     // 👉 2. BRING THE APP TO THE FRONT!
@@ -110,7 +110,7 @@ async function handleSignUp() {
       
       // Close the modal and bring the app out of the background
       const authOverlay = document.getElementById('authOverlay');
-      unlockBodyScroll();
+      unlockBodyScroll('authOverlay');
       _gsapCloseOverlay(authOverlay, () => authOverlay.classList.remove('active'));
       document.getElementById('mainAppContent')?.classList.remove('app-background-scaled');
       
@@ -173,7 +173,7 @@ async function handleLogout() {
   // 7. Show the login modal and clear inputs
   const authOverlay = document.getElementById('authOverlay');
   authOverlay.classList.add('active');
-  lockBodyScroll();
+  lockBodyScroll('authOverlay');
   _gsapOpenOverlay(authOverlay);
   document.getElementById('authPassword').value = '';
   document.getElementById('authEmail').value = '';
