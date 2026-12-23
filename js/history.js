@@ -626,28 +626,59 @@ function peekHistory(id) {
 }
 
 function attachSwipeDelete(el, workoutId) {
-  let startX = 0, currentX = 0, isDragging = false;
-  const THRESHOLD = 80;
+  const THRESHOLD = 80;   // px past which a release asks to delete
+  const MAX = 120;        // how far the card can slide
+  const LOCK_PX = 8;      // movement needed before we decide horizontal vs vertical
   const deleteBg = el.parentElement?.querySelector('.swipe-delete-bg');
 
+  let startX = 0, startY = 0, dx = 0;
+  let axis = null;        // null (undecided) | 'x' (swiping) | 'y' (page is scrolling)
+  let tracking = false, swiped = false;
+
+  const reset = () => {
+    el.style.transition = '';          // let the CSS transition animate the snap back
+    el.style.transform = '';
+    if (deleteBg) deleteBg.style.opacity = '0';
+  };
+
   el.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { tracking = false; return; }
     startX = e.touches[0].clientX;
-    isDragging = true;
+    startY = e.touches[0].clientY;
+    dx = 0; axis = null; swiped = false; tracking = true;
   }, { passive: true });
 
   el.addEventListener('touchmove', e => {
-    if (!isDragging) return;
-    currentX = e.touches[0].clientX - startX;
-    if (currentX < 0) {
-      el.style.transform = `translateX(${Math.max(currentX, -120)}px)`;
-      if (deleteBg) deleteBg.style.opacity = '1';
+    if (!tracking) return;
+    const mx = e.touches[0].clientX - startX;
+    const my = e.touches[0].clientY - startY;
+
+    // Decide once: mostly-horizontal = swipe, otherwise leave it to the page scroll
+    if (!axis) {
+      if (Math.abs(mx) < LOCK_PX && Math.abs(my) < LOCK_PX) return;
+      axis = Math.abs(mx) > Math.abs(my) * 1.2 ? 'x' : 'y';
+      if (axis === 'x') el.style.transition = 'none'; // follow the finger 1:1, no easing lag
     }
+    if (axis !== 'x') return;
+
+    dx = Math.min(0, mx);                 // only leftwards
+    if (Math.abs(mx) > 10) swiped = true;
+    el.style.transform = `translateX(${Math.max(dx, -MAX)}px)`;
+    if (deleteBg) deleteBg.style.opacity = String(Math.min(1, Math.abs(dx) / 40));
   }, { passive: true });
 
   el.addEventListener('touchend', () => {
-    isDragging = false;
-    if (currentX < -THRESHOLD) {
-      el.style.transform = 'translateX(-120px)';
+    if (!tracking) return;
+    tracking = false;
+    const wasSwipe = axis === 'x';
+    const distance = dx;
+    axis = null; dx = 0;
+    setTimeout(() => { swiped = false; }, 400);
+
+    if (wasSwipe && distance < -THRESHOLD) {
+      el.style.transition = '';
+      el.style.transform = `translateX(-${MAX}px)`;
+      if (deleteBg) deleteBg.style.opacity = '1';
       showConfirm({
         icon: '🗑️',
         title: 'Delete Workout',
@@ -655,17 +686,24 @@ function attachSwipeDelete(el, workoutId) {
         confirmLabel: 'Delete',
         danger: true,
         onConfirm: () => deleteWorkout(workoutId),
-        onCancel: () => {
-          el.style.transform = '';
-          if (deleteBg) deleteBg.style.opacity = '0';
-        }
+        onCancel: reset
       });
     } else {
-      el.style.transform = '';
-      if (deleteBg) deleteBg.style.opacity = '0';
+      reset();
     }
-    currentX = 0;
   });
+
+  // iOS cancels the touch when it takes over for scrolling or a system gesture.
+  // Without this the card stayed stuck half-open.
+  el.addEventListener('touchcancel', () => {
+    tracking = false; axis = null; dx = 0; swiped = false;
+    reset();
+  });
+
+  // A real swipe must not also count as a tap that opens the workout.
+  el.addEventListener('click', e => {
+    if (swiped) { e.stopImmediatePropagation(); e.preventDefault(); swiped = false; }
+  }, true);
 }
 
 function deleteWorkout(id) {

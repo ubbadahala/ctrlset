@@ -446,9 +446,9 @@ button.row { cursor: pointer; }
 .wk b { font-family: var(--display); font-size: 15px; letter-spacing: .1em; text-transform: uppercase; }
 .wk span { font: 700 12px var(--mono); text-align: right; }
 
-.workout-entry-wrap { position: relative; overflow: hidden; border-radius: 16px; margin: 8px 14px 0; }
+.workout-entry-wrap { position: relative; overflow: hidden; border-radius: 16px; margin: 8px 14px 0; isolation: isolate; /* stops iOS flickering the rounded clip while the child slides */ }
 .swipe-delete-bg { position: absolute; inset: 0; background: var(--signal); color: #fff; display: flex; align-items: center; justify-content: flex-end; padding-right: 20px; font: 700 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; opacity: 0; transition: opacity .15s; border-radius: 16px; }
-.workout-entry { border: 2px solid var(--stroke); border-radius: 16px; background: var(--card); display: grid; grid-template-columns: 58px minmax(0, 1fr); overflow: hidden; cursor: pointer; position: relative; touch-action: pan-y; transition: transform .15s ease; will-change: transform; }
+.workout-entry { border: 2px solid var(--stroke); border-radius: 16px; background: var(--card); display: grid; grid-template-columns: 58px minmax(0, 1fr); overflow: hidden; cursor: pointer; position: relative; touch-action: pan-y; transition: transform .2s ease; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .workout-entry .dt { background: var(--solid); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--display); font-weight: 700; }
 .workout-entry .dt b { font-size: 28px; line-height: 1; }
 .workout-entry .dt small { font-size: 11px; letter-spacing: .12em; color: var(--volt); }
@@ -811,7 +811,6 @@ input[type="file"]::file-selector-button { font: 700 12px var(--body); color: va
 }
 .chip:active, .chk:active, .rest button:active, .addset:active, .btn-icon:active, .history-page-btn:active:not(:disabled), .tag:active, .confirm-btn:active, .modal-close:active, .tab:active, .danger:active, .day-pill:active, .alert-more:active { transform: scale(.94); }
 .row:active, .progress-section-toggle:active, .tutorial-section-header:active { transform: scale(.985); }
-.workout-entry:active { transform: scale(.985); }
 .restrow button:active { transform: scale(.88); }
 
 /* ✓ pop when a set is logged */

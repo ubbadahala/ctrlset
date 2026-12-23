@@ -4,7 +4,7 @@
 // requires being online. Draft autosave (localStorage) already works
 // offline on its own, independent of this file.
 
-const CACHE_VERSION = 'ctrlset-v7';
+const CACHE_VERSION = 'ctrlset-v8';
 const APP_SHELL = [
   '/',
   '/index.html',
