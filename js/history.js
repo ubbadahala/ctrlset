@@ -427,6 +427,7 @@ function updateCheckinNote() {
 
 function checkRecoveryReminder() {
   updateCheckinNote();
+  if (typeof scheduleCoach === 'function') scheduleCoach();
   const banner = document.getElementById('recoveryReminderBanner');
   const textEl = document.getElementById('recoveryReminderText');
   if (!banner || !textEl) return;

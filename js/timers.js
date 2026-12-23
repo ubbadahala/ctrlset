@@ -249,6 +249,7 @@ function setSessionUI(running) {
   document.getElementById('fabEndSession').style.display = running ? 'flex' : 'none';
   if (!running) document.getElementById('sessionClock').textContent = '00:00';
   if (typeof updateGoButton === 'function') updateGoButton();
+  if (typeof scheduleCoach === 'function') scheduleCoach();
 }
 
 function toggleSession() {

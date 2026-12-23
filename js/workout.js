@@ -553,31 +553,16 @@ function predictLoadBlock(bid, lid) {
 
   const weightInput = row.querySelector('[data-field="weight"]');
   
-  // THE FIX: Find workouts containing the exercise, then map them to only their best set
-  const historyWorkouts = workouts.filter(w => w.exercises.some(e => e.name.toLowerCase() === name.toLowerCase()));
-    
-  if (!historyWorkouts.length) return toast('No history found. Set your own baseline!');
+  // Same progression rules as the Coach card (suggestForExercise in coach.js)
+  const s = suggestForExercise(name, workouts);
+  if (!s) return toast('No history found. Set your own baseline!');
 
-  const historyBestSets = historyWorkouts.map(w => {
-    return w.exercises
-      .filter(e => e.name.toLowerCase() === name.toLowerCase())
-      .reduce((a, b) => calculate1RM(a.weight, a.reps) >= calculate1RM(b.weight, b.reps) ? a : b);
-  });
-
-  const last = historyBestSets[0]; // Now this correctly points to the PR set of your last session!
-  let suggestion = last.weight;
-  let statusMsg = '', statusColor = 'var(--volt)';
-
-  const stagnant = isStagnant(historyBestSets);
-    
-  if (stagnant) {
-    suggestion = Math.floor((last.weight * 0.9) * 2) / 2;
+  const suggestion = s.weight;
+  let statusMsg, statusColor;
+  if (s.kind === 'deload') {
     statusMsg = `Stagnation detected. Deloading to ${suggestion}kg.`;
     statusColor = 'var(--warn)';
-  } else if (last.reps >= 8) {
-    const isLeg = last.muscle === 'Legs' ||
-      ['legs','quads','glutes','hamstrings','squat','leg press','calf'].some(m => name.toLowerCase().includes(m));
-    suggestion += isLeg ? 5 : 2.5;
+  } else if (s.kind === 'up') {
     statusMsg = `Target hit! Increasing to ${suggestion}kg.`;
     statusColor = 'var(--go)';
   } else {
@@ -741,6 +726,7 @@ function renderRoutineChips() {
     `<button class="chip" onclick="openRestDayModal()">+ Rest day</button>`;
 
   updateGoButton();
+  if (typeof scheduleCoach === 'function') scheduleCoach();
 }
 
 function selectRoutine(name) {

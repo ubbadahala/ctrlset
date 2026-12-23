@@ -99,3 +99,13 @@ function formatDateRange(aStr, bStr, sep = ' – ') {
     ? `${m(a)} ${a.getDate()}${sep}${b.getDate()}`
     : `${m(a)} ${a.getDate()}${sep}${m(b)} ${b.getDate()}`;
 }
+
+// How many of your most recent sessions used the same top weight for a lift
+// (consecutive, newest first). `bestSets` is one best set per session, newest first.
+// This is the real length of a plateau; isStagnant() only needs 3 to trigger.
+function plateauSessions(bestSets) {
+  if (!bestSets.length) return 0;
+  let n = 1;
+  while (n < bestSets.length && bestSets[n].weight === bestSets[0].weight) n++;
+  return n;
+}

@@ -85,6 +85,20 @@
       <datalist id="workout-name-db"></datalist>
     </div>
 
+
+    <section class="panel coach" id="coachCard" data-tone="neutral" style="display:none;">
+      <button class="coach-head" onclick="toggleCoach()" aria-label="Show or hide the coach">
+        <span class="coach-k">COACH</span>
+        <b id="coachTitle">Plan</b>
+        <span class="coach-chev" aria-hidden="true">▾</span>
+      </button>
+      <p class="coach-text" id="coachText"></p>
+      <div class="coach-body">
+        <div class="coach-plan" id="coachPlan"></div>
+        <button class="btn btn-primary btn-sm coach-apply" id="coachApply" onclick="applyCoachPlan()">Fill empty weights</button>
+        <div class="coach-tips" id="coachTips"></div>
+      </div>
+    </section>
    </div>
    <div class="log-main">
 
@@ -634,7 +648,6 @@
   <button class="rt-min" onclick="minimizeTimer()">Minimize</button>
   <div class="rt-auto" id="rtAuto"></div>
 </div>
-<div id="miniTimerPill" class="mini-timer-pill" onclick="maximizeTimer()"><span id="miniTimerClock">0:00</span></div>
 
 <!-- ── CONFIRM / SMALL DIALOGS ── -->
 <div class="confirm-overlay" id="confirmOverlay">
@@ -685,7 +698,11 @@
   </div>
 </div>
 
-<button class="fab-end-session" id="fabEndSession" onclick="confirmEndSession()" style="display:none;">End session</button>
+<!-- floating dock: minimized rest timer (left) + End session (right) -->
+<div class="float-dock" id="floatDock">
+  <div id="miniTimerPill" class="mini-timer-pill" onclick="maximizeTimer()" role="button" aria-label="Rest timer, tap to open"><span id="miniTimerClock">0:00</span></div>
+  <button class="fab-end-session" id="fabEndSession" onclick="confirmEndSession()" style="display:none;">End session</button>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -702,6 +719,7 @@
 <script src="js/charts.js"></script>
 <script src="js/history.js"></script>
 <script src="js/achievements.js"></script>
+<script src="js/coach.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

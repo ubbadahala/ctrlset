@@ -63,6 +63,7 @@ function createTestContext() {
   loadFile(sandbox, 'js/achievements.js');
   loadFile(sandbox, 'js/charts.js');
   loadFile(sandbox, 'js/history.js');
+  loadFile(sandbox, 'js/coach.js');
   return sandbox;
 }
 

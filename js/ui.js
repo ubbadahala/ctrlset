@@ -154,9 +154,7 @@ function toastWithUndo(msg, icon, onUndo, duration = 5000) {
     document.body.appendChild(container);
   }
 
-  const fab = document.getElementById('fabEndSession');
-  if (fab && fab.style.display !== 'none') container.classList.add('lifted');
-  else container.classList.remove('lifted');
+  container.classList.toggle('lifted', isDockVisible());
 
   const el = document.createElement('div');
   el.className = 'toast-pill toast-pill-undo';
@@ -208,12 +206,7 @@ function toast(msg, icon = '') {
   }
 
   // 2. Your FAB Avoidance Logic applied to the Container
-  const fab = document.getElementById('fabEndSession');
-  if (fab && fab.style.display !== 'none') {
-    container.classList.add('lifted');
-  } else {
-    container.classList.remove('lifted');
-  }
+  container.classList.toggle('lifted', isDockVisible());
 
   // 3. Create the Premium Pill
   const el = document.createElement('div');
@@ -621,3 +614,13 @@ function layoutAlerts() {
   });
   layoutAlerts();
 })();
+
+
+// The floating dock (minimized timer pill + End session button) sits at the
+// bottom, so toasts rise above it whenever either one is showing.
+function isDockVisible() {
+  return ['fabEndSession', 'miniTimerPill'].some(id => {
+    const el = document.getElementById(id);
+    return el && getComputedStyle(el).display !== 'none';
+  });
+}

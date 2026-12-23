@@ -629,7 +629,7 @@ function renderStagnationCard() {
     if (isStagnant(historyBestSets)) {
       const last = historyBestSets[0];
       const suggestion = Math.floor((last.weight * 0.9) * 2) / 2;
-      stagnantList.push({ name, muscle: last.muscle, weight: last.weight, suggestion });
+      stagnantList.push({ name, muscle: last.muscle, weight: last.weight, suggestion, sessions: plateauSessions(historyBestSets) });
     }
   });
 
@@ -647,7 +647,7 @@ function renderStagnationCard() {
   const hidden = stagnantList.length - Math.min(limit, stagnantList.length);
   listEl.innerHTML = stagnantList.slice(0, limit).map(s => `
     <div class="plat">
-      <span><b>${escapeHtml(s.name)}</b> · ${s.weight} kg ×3+</span>
+      <span><b>${escapeHtml(s.name)}</b> · ${s.weight} kg for ${s.sessions} sessions</span>
       <span class="try">TRY ${s.suggestion}</span>
     </div>
   `).join('') + (stagnantList.length > 3 ? `

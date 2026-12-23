@@ -4,7 +4,7 @@
 // requires being online. Draft autosave (localStorage) already works
 // offline on its own, independent of this file.
 
-const CACHE_VERSION = 'ctrlset-v8';
+const CACHE_VERSION = 'ctrlset-v11';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -21,6 +21,7 @@ const APP_SHELL = [
   '/js/charts.js',
   '/js/history.js',
   '/js/achievements.js',
+  '/js/coach.js',
   '/js/app.js',
   '/appicon/icon-192.png',
   '/appicon/icon-512.png',
